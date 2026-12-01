@@ -297,7 +297,7 @@ Changes 3–5 affect search only, so test them free first:
 uv run python implementations/convfinqa_twin/run_retrieval.py --all
 ```
 
-**Final run (Day 3 morning):** run the baseline and the best setup on all 421 conversations with `--n 421`.
+**Final run (end of Day 2):** run the baseline and the best setup on all 421 conversations with `--n 421`.
 
 **Stretch goals:**
 
@@ -327,43 +327,63 @@ If abstention is low, make the "I don't know" rule stronger in `_RULES` in `twin
 
 ## 3-day plan
 
+Days 1–2 are for building and testing. Day 3 is only for presentation prep: no new experiments.
+
 ```mermaid
 timeline
     title Build days
-    Day 1 : Setup and code, Steps 0–1 : Baseline and failure buckets, Step 3 : First run of each pair's change
-    Day 2 : Finish changes and log every run : Combine winners into one best setup : Stretch goal if time allows
-    Day 3 : Final runs on all 421 conversations : Read 20 failures of the best setup : Final deck and Day 3 report
+    Day 1 - Baseline : Setup and code, Steps 0–1 : Search scores, Step 2 : Baseline run and failure buckets, Step 3
+    Day 2 - Improve : Each pair runs its changes : Combine winners into one best setup : Final runs on all 421 conversations
+    Day 3 - Present : Results and method slides : Lessons learned : Practice run of the presentation
 ```
 
-Split into three pairs on Day 1. Each pair owns one area.
+### Who does what
 
-| Pair | Owns |
+Six people, three pairs. Each pair owns one area for all three days.
+
+```mermaid
+flowchart LR
+    T["Team of 6"] --> A["Pair A<br/>Question rewrite + calculator<br/>changes 1–2"]
+    T --> B["Pair B<br/>Search<br/>changes 3–5"]
+    T --> C["Pair C<br/>I don't know + model size<br/>Step 5, change 6, tracker"]
+```
+
+| Pair | Members | Owns |
+| --- | --- | --- |
+| A | ___ and ___ | Change 1 (rewrite), change 2 (calculator) |
+| B | ___ and ___ | Changes 3–5 (hybrid, reranker, table-aware chunks) |
+| C | ___ and ___ | Step 5 ("I don't know"), change 6 (model size), tracker slides |
+
+### Day 1: Baseline
+
+| Who | Task | Done when |
+| --- | --- | --- |
+| Everyone (morning) | Step 0: setup | Environment check passes |
+| Pair A | Step 1: add the code and push; then Step 3 baseline run | `baseline` row in `results.csv` |
+| Pair B | Step 2: `run_retrieval.py --all`, plus `--rerank` | Search scores saved |
+| Pair C | Step 3: sort 10 baseline failures into buckets; Day 1 report | Buckets shared; report slide done |
+| Everyone (end of day, 15 min) | Agree which changes to run first, from the buckets | Order set for Day 2 |
+
+### Day 2: Improve
+
+| Who | Task | Done when |
+| --- | --- | --- |
+| Pair A | Changes 1 and 2 on `--n 100` | Rows in `results.csv` |
+| Pair B | Best search setup (changes 3–5) in the full pipeline on `--n 100` | Rows in `results.csv` |
+| Pair C | Step 5 abstention tuning; change 6 model comparison | Rows in `results.csv` |
+| Everyone (afternoon) | Combine the winning changes into one best setup | One `best` command agreed |
+| Everyone (end of day) | Final runs: baseline and best, `--n 421`; Day 2 report | Final numbers frozen |
+
+Stretch goal, only if the final runs are done: all-pages search (`--scope global`) or the agent.
+
+### Day 3: Present (no new experiments)
+
+| Who | Task |
 | --- | --- |
-| A | Change 1 (rewrite) and change 2 (calculator) |
-| B | Changes 3–5 (hybrid, reranker, table-aware chunks) |
-| C | Step 5 ("I don't know"), change 6 (model size), tracker slides |
-
-**Day 1**
-
-- [ ] Everyone: Step 0
-- [ ] One person: Step 1, then everyone pulls
-- [ ] One person: Step 3 baseline; share the failure buckets with the team
-- [ ] Each pair: first run of its change on `--n 100`
-- [ ] Pair C: fill in the tracker slides below and the Day 1 report
-
-**Day 2**
-
-- [ ] Each pair: finish its changes and log every run in `results.csv`
-- [ ] Together: combine the winning changes into one best setup
-- [ ] If time allows: a stretch goal (all-pages search or the agent)
-- [ ] Day 2 report
-
-**Day 3**
-
-- [ ] Final runs: baseline and best setup, `--n 421`
-- [ ] Read 20 failures of the best setup and note the lessons
-- [ ] Final deck: problem, pipeline diagram, results table, lessons
-- [ ] Day 3 report
+| Pair A | Results slides: the results table, and what each change did and why |
+| Pair B | Method slides: pipeline diagram, search setup, how we measured |
+| Pair C | Problem slide (business need, digital twin), lessons learned, Day 3 report |
+| Everyone (afternoon) | Practice the full presentation once, timed |
 
 ### Tracker text (copy into the slides)
 
