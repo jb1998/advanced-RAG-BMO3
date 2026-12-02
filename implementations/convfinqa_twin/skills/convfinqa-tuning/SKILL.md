@@ -62,6 +62,15 @@ Run everything from that folder with `uv run --with 'mlflow>=3.18,<3.19' --with 
   [-1.8, +3.2] reading A-B, McNemar 7 vs 5, p=0.77), cost $0.244 vs $0.051. wrong_page fell to 3 turns but others
   rose. A tie, so rejected (costlier, no gain). The flag stays for reference.
 
+- `--render facts` (run render_facts, tune): one "row | column: value" line per row, source artifacts repaired.
+  turn_accuracy 0.7521 vs 0.8006 (A-B +4.8 points, CI [+1.2, +9.1], McNemar 19 vs 2, p=0.0002): significantly WORSE.
+  Cost $0.25 vs $0.05 (uncached prompt). Rejected. Repeating headers per row did not help; the grid layout matters.
+- `--render clean` (run render_clean, tune): same grid as shipped, dash/doubled-negative/range artifacts repaired.
+  0.7749 vs 0.8006 (A-B +2.6, CI [0.0, +5.8], McNemar 10 vs 1, p=0.012). Not better, leans worse. Rejected.
+- `--wording v3` (run wording_v3, tune): rule "a change 'over' a base value is percent_change". 0.7749 vs 0.8006
+  (A-B +2.6, CI [-0.3, +6.2], McNemar 14 vs 5, p=0.064). Tie/worse; the rule fixed some turns and broke more. Rejected.
+  Lesson: single-example rules and table re-rendering both lose to the shipped markdown. Not run on held-out.
+
 ## Why turns fail (70 wrong tune turns of `abstain_retry6`, `twin/diagnose.py`)
 
 Computed from the replies and the gold page, not from the model's own story (Haiku's self-diagnoses were noisy).

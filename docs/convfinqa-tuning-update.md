@@ -48,6 +48,9 @@ Tune scores run about 14 points higher than held-out, so quote held-out when rep
 | `--verify` (second Haiku call re-checks operands) | 0.784 vs 0.801, about 4x cost | Re-checking changes right answers as often as wrong ones |
 | `--escalate` to Sonnet via a free router | 0.803 vs 0.801, $0.75 vs $0.05 | Sonnet fixed 4 of the 15 flagged turns; free signals miss confident errors |
 | `--page-rule first` (pick the filing year) | 0.795 vs 0.801, $0.24 vs $0.05 | Fixed wrong-page cases but other errors rose |
+| `--render facts` (one `row | column: value` line per row) | 0.752 vs 0.801, paired CI [-9.1, -1.2] | Significantly worse; the shipped grid reads better |
+| `--render clean` (repair dash, doubled-negative and range artifacts) | 0.775 vs 0.801, CI [-5.8, 0.0] | Not better; leans worse |
+| `--wording v3` (rule for "change over the 2017 value") | 0.775 vs 0.801, CI [-6.2, +0.3] | Fixed some turns, broke more; single-example rule overfits |
 
 None of the rejected changes were adopted, and most were not run on held-out because they failed on tune.
 
@@ -76,7 +79,7 @@ of the time, against 6–10% otherwise. Fixing first errors fixes most of the re
 - MLflow: every run logged with params and metrics; per-turn traces; 70 failure traces in experiment 14.
 - Every trace carries `cause`, `reason`, the model reply and the pages shown. Every run records `note`,
   `changes_vs_best`, `changes_vs_prev` and `commit_subject`, so it is easy to see what changed between runs.
-- Flags: `--abstain-retry`, `--carry`, `--verify`, `--escalate`, `--page-rule`, `--note`.
+- Flags: `--abstain-retry`, `--carry`, `--verify`, `--escalate`, `--page-rule`, `--render`, `--wording`, `--note`.
 
 ## Caveats
 
