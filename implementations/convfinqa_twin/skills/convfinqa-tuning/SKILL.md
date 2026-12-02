@@ -73,6 +73,10 @@ Run everything from that folder with `uv run --with 'mlflow>=3.18,<3.19' --with 
 - `--carry cells` (run carry_cells, tune): earlier operands shown as [row, column] cells plus the result expression.
   0.7949 vs 0.8006 (A-B +0.6, CI [-1.1, +2.8], McNemar 4 vs 2, p=0.69), cost $0.137 vs $0.051. A tie, so rejected.
   Richer memory of earlier turns does not help: cascades come from a wrong first value, not from losing the anchor.
+- Sonnet 5.5 ceiling (run sonnet_ceiling, tune): best config with Sonnet as the only model. 0.8148 vs 0.8006 Haiku
+  (+1.4 points, CI [-2.0, +4.4], McNemar 12 vs 7, p=0.36), cost $4.69 vs $0.05. Not distinguishable. A model 20x the
+  price gains nothing detectable, so the remaining errors are not mostly a Haiku limit: gold-label noise, retrieval
+  and the table's own ambiguity set the ceiling near 0.80-0.82 on tune. Stay on Haiku.
 
 ## Why turns fail (70 wrong tune turns of `abstain_retry6`, `twin/diagnose.py`)
 

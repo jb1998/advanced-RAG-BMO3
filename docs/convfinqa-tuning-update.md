@@ -89,7 +89,9 @@ of the time, against 6–10% otherwise. Fixing first errors fixes most of the re
 - Costs are partly cached: `abstain_retry6` cost $0.05 because most replies were cached. Compare cost within the same
   cache state.
 
-## Possible next step
+## Sonnet ceiling check (done)
 
-A Sonnet ceiling check on the tune split (about $4) to tell whether the 12 wrong-cell errors are a model limit or a
-prompt problem.
+Best config with Sonnet 5.5 as the only model, tune split: 0.815 vs 0.801 for Haiku (+1.4 points, CI [-2.0, +4.4],
+McNemar p=0.36), cost $4.69 vs $0.05. No detectable gain from a model about 20x the price, so the remaining errors
+are mostly not a Haiku limit. Likely causes: arguably wrong gold labels, retrieval misses and ambiguous tables.
+Recommendation: stay on Haiku and use the third held-out run for the final report.
