@@ -145,3 +145,4 @@ Numbers are given addresses (`P{page}.R{row}C{col}`, `P{page}.T{k}`), the model 
 - 0.7293 vs 0.8006 (`abstain_retry6`). A-B +7.1 points, CI [+3.3, +11.4], McNemar 28 vs 3, p = 5e-6. Conversation accuracy 0.57 vs 0.68. Significantly worse.
 - Broken turns: wrong cell or operation 10, abstain or unresolvable step 7, cascade 6, sign flip from bracketed cells 5. Also: `add` is limited to 2 arguments, so an average of three values fails, and scale words are lost ("$1.1 billion" became 1.1).
 - Lesson: Haiku chooses cells less accurately by address than by copying the printed value. Voting (step 3) was not run because it depended on a gain here.
+- `pointer_v2` (tune): unsigned cells, n-ary add, scale rule, JSON-only. Worse than v1 and than `abstain_retry6`: A-B -8.8 points, CI [-14.3, -3.8], McNemar 7 vs 38, p = 3e-6. Pointer line closed.

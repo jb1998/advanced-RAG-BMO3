@@ -118,3 +118,5 @@ keeps the magnitude. Smaller causes: an average of three years was rejected beca
 "$1.1 billion" came back as 1.1 instead of 1100. Fixes of earlier steps were used on 39 turns and were right on 30.
 Haiku chooses cells less accurately by address than by copying the printed value. Voting over several samples
 was planned only if this gained, so it was not run.
+A v2 with the four fixes (unsigned cells, n-ary add, scale rule, JSON-only) scored worse again: 8.8 points below
+the best setup (CI [-14.3, -3.8], McNemar 7 vs 38). The pointer idea is closed.
