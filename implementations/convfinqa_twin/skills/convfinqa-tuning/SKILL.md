@@ -156,3 +156,7 @@ Numbers are given addresses (`P{page}.R{row}C{col}`, `P{page}.T{k}`), the model 
 - Also weak on held-out: 2-column tables 0.545 (30% of wrong), "total" wording 0.642, multiply-last gold programs 0.404, page year 2008 0.494.
 - Not label noise, not question wording, not turn position (accuracy is flat across turn index on both).
 - Free idea to test next: pool the pages shown across a conversation's turns (gold is in the top 2 of pooled pages 84% of turns vs 66% per-turn top-1). Retrieval-only tests on tune first; held-out has been used three times.
+
+### Page-memory weight sweep ($0, `run_retrieval.py`, dev set, hybrid + history + table_aware + company, k=3)
+Weight 0.0 (memory off in effect): failure@3 0.099, MRR 0.778. Weight 0.5: 0.089 / 0.786. 0.7: 0.089 / 0.786. 0.85: 0.088 / 0.787. 0.95: 0.089 / 0.786.
+Memory helps by about 1 point of failure@3 and the weight does not matter above 0.5. Stronger pooling is not a lever. The earlier "84% pooled" figure used future turns, so it was non-causal. The page-choice gap needs something else (a page-choice step, year-aware ranking), not more memory.
