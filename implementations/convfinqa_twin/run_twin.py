@@ -81,6 +81,8 @@ def main() -> None:
     ap.add_argument("--page-rule", default="", choices=["", "first"], help="first: prompt rule for choosing between filing years of one company")
     ap.add_argument("--render", default="markdown", choices=["markdown", "clean", "facts"], help="how a page's table is written in the prompt: as shipped, repaired markdown, or one 'row | column: value' line per row")
     ap.add_argument("--wording", default="", choices=["", "v3"], help="v3: extra rule, a change 'over' a base value is a percent change")
+    ap.add_argument("--year-rerank", type=int, default=0, help="pages whose report year is the latest year named so far move up this many places")
+    ap.add_argument("--page-choice", action="store_true", help="one extra call picks the best of the top pages; it is shown first")
     ap.add_argument("--note", default="", help="one line on what this run changes and why; stored on the run and every trace")
     ap.add_argument("--abstain-retry", type=int, default=0, help="if the model abstains, retry once with this many pages (0 = off)")
     ap.add_argument("--family", default="anthropic", help="anthropic | google | openai | onprem")
@@ -123,12 +125,16 @@ def main() -> None:
     need_dense = args.method in {"dense", "hybrid"}
     searcher = Searcher(chunk_pages(pages, args.chunks, args.scope), need_dense=need_dense, need_rerank=args.rerank)
     cfg = TwinConfig(
-        query=args.query, memory=args.memory, answer=args.answer, scope=args.scope, pages_in_prompt=args.pages, carry=args.carry, verify=args.verify, page_rule=args.page_rule, render=args.render, wording=args.wording, abstain_retry_pages=args.abstain_retry, escalate_llm=big, escalate_pages=args.escalate_pages,
+        query=args.query, memory=args.memory, answer=args.answer, scope=args.scope, pages_in_prompt=args.pages, carry=args.carry, verify=args.verify, page_rule=args.page_rule, render=args.render, wording=args.wording, year_rerank=args.year_rerank, page_choice=args.page_choice, abstain_retry_pages=args.abstain_retry, escalate_llm=big, escalate_pages=args.escalate_pages,
         search=SearchConfig(method=args.method, rerank=args.rerank),
     )
 
     settings = dict(model=model, query=args.query, memory=args.memory, answer=args.answer, method=args.method, rerank=args.rerank,
                     chunks=args.chunks, scope=args.scope, pages=args.pages, abstain_retry=args.abstain_retry, carry=args.carry, verify=args.verify, page_rule=args.page_rule, render=args.render, wording=args.wording, escalate=args.escalate, escalate_pages=args.escalate_pages, n=len(sample))
+    if args.year_rerank:
+        settings["year_rerank"] = args.year_rerank
+    if args.page_choice:
+        settings["page_choice"] = True
     ids = dict(config_id=runinfo.config_id(settings),
                prompt_hash=runinfo.prompt_hash(ANSWER_SYSTEM["pointer"] if args.answer == "pointer" else system_prompt("program", args.page_rule, args.wording), f"render-{args.render}", REWRITE_SYSTEM, VERIFY_SYSTEM if args.verify else "", "escalate-v1" if args.escalate else ""),
                git_sha=runinfo.git_sha(), git_commit=runinfo.git_full(), sample_id=runinfo.sample_id(sample), split=args.split,
