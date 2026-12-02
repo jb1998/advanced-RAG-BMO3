@@ -119,3 +119,6 @@ Every trace now carries `cause` and `reason`; summaries carry `cause_*` shares.
 
 ## After a batch
 Run `python run_summary.py`, read the table, update the "Findings" in the spec, then commit.
+
+## Final held-out (third and last use)
+`heldout_final_report`, best config, Haiku only, 321 conversations / 1139 turns: turn accuracy 0.6778, conversation accuracy 0.5327, cost $0.02 (cached). Matches `heldout_retry6` (0.6787; McNemar 3 vs 2, p=1.0). Held-out is now spent.

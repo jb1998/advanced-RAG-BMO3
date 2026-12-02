@@ -18,6 +18,7 @@ confidence interval on turn accuracy excludes zero; a tie goes to the cheaper se
 |---|---|---|
 | Tune (`abstain_retry6`) | 0.801 | 0.68 |
 | Held-out (`heldout_retry6`) | 0.679 | 0.536 |
+| Held-out final report (`heldout_final_report`, 321 conversations, 1139 turns) | 0.678 | 0.533 |
 
 Tune scores run about 14 points higher than held-out, so quote held-out when reporting.
 
@@ -84,7 +85,7 @@ of the time, against 6–10% otherwise. Fixing first errors fixes most of the re
 
 ## Caveats
 
-- Held-out has been used twice (`heldout_final`, `heldout_retry6`). Keep the third use for the final report.
+- Held-out has been used three times (`heldout_final`, `heldout_retry6`, `heldout_final_report`). The third was the final report; do not use it for tuning again.
 - The MLflow server's artifact store returns HTTP 500, so file uploads fail. Traces, params and metrics work.
 - Costs are partly cached: `abstain_retry6` cost $0.05 because most replies were cached. Compare cost within the same
   cache state.
