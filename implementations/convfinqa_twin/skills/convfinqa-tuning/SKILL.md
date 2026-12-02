@@ -188,3 +188,10 @@ Cell choice is 71% of the in-prompt errors. Prompt fixes for it (`--verify`, `--
   is rejected). Voting would need diversity from the prompt (e.g. page order) instead; not tried.
 - The OpenAI-compat layer does not support prompt caching and is "not production-ready" per Anthropic's docs; native SDK
   is the route to caching and thinking controls.
+
+## Targeted conventions (tune, Haiku; direction only: rules were written from tune errors)
+
+- `--skill prompts/targeted_rules.md` (unsigned lookups, percent x100, "1 less quotient"): 5 turns fixed, 9 broke.
+  Turn accuracy 1.1 points below abstain_retry6 (CI [-0.013, +0.043]), strict 3.1 points below (CI [+0.003, +0.067], A better).
+  Breakages: ADBE and SLB answers came back x1000 (unit scaling), RSG negatives lost their sign. Rejected.
+- Lesson: every appended rule shifts behaviour on turns it was not written for. Cost $0.25 per run.
