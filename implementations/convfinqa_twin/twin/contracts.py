@@ -20,6 +20,11 @@ class Operand(BaseModel):
     year: str | None = Field(default=None, description="the year or period, if the table has one")
     value: float | None = Field(default=None, description="the number as printed on the page")
 
+    def render_cell(self) -> str:
+        col = f', column "{self.year}"' if self.year else ""
+        value = f" = {self.value:g}" if self.value is not None else ""
+        return f'[row "{self.item}"{col}]{value}'
+
     def render(self) -> str:
         year = f" ({self.year})" if self.year else ""
         value = f" = {self.value:g}" if self.value is not None else ""
@@ -56,8 +61,13 @@ class PriorTurn(BaseModel):
     answer: str
     operands: list[Operand] = Field(default_factory=list)
     expression: str = ""  # shown only when the run carries expressions forward (--carry expr)
+    cells: bool = False  # --carry cells: operands as table cells (row, column) and the result named by its operation
 
     def render(self) -> str:
+        if self.cells:
+            used = "; ".join(o.render_cell() for o in self.operands)
+            computed = f"\n(result = {self.expression})" if self.expression else ""
+            return f"Q: {self.question}\nA: {self.answer}" + (f"\n(cells read: {used})" if used else "") + computed
         used = "; ".join(o.render() for o in self.operands)
         computed = f"\n(computed: {self.expression})" if self.expression else ""
         return f"Q: {self.question}\nA: {self.answer}" + (f"\n(used: {used})" if used else "") + computed

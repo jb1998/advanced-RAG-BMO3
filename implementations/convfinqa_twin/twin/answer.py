@@ -123,11 +123,11 @@ def rewrite_prompt(history: list[tuple[str, str]], question: str) -> str:
 
 
 def answer_prompt(pages_text: list[str], history: list[tuple[str, str]], question: str,
-                  operands: list[list[Operand]] | None = None, expressions: list[str] | None = None) -> str:
+                  operands: list[list[Operand]] | None = None, expressions: list[str] | None = None, cells: bool = False) -> str:
     docs = "\n\n---\n\n".join(pages_text) or "(no pages found)"
     operands = operands or [[] for _ in history]
     expressions = expressions or ["" for _ in history]
-    convo = "\n".join(PriorTurn(question=q, answer=a, operands=o, expression=x).render()
+    convo = "\n".join(PriorTurn(question=q, answer=a, operands=o, expression=x, cells=cells).render()
                       for (q, a), o, x in zip(history, operands, expressions)) or "(none)"
     return f"PAGES:\n{docs}\n\nCONVERSATION SO FAR:\n{convo}\n\nQUESTION: {question}"
 

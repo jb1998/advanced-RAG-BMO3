@@ -248,3 +248,13 @@ def test_wording_v3_rule_is_opt_in_and_program_only():
     assert "over\" or \"relative to" in system_prompt("program", wording="v3")
     assert system_prompt("program") == system_prompt("program", wording="")
     assert system_prompt("direct", wording="v3") == system_prompt("direct")
+
+
+def test_carry_cells_renders_row_and_column():
+    from twin.contracts import Operand, PriorTurn
+
+    t = PriorTurn(question="q", answer="5", operands=[Operand(item="net sales", year="2017", value=5.0)],
+                  expression="5", cells=True)
+    out = t.render()
+    assert '[row "net sales", column "2017"] = 5' in out and "(result = 5)" in out
+    assert "cells" not in PriorTurn(question="q", answer="5").render()

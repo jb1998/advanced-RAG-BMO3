@@ -74,7 +74,7 @@ def main() -> None:
     ap.add_argument("--chunks", default="plain", choices=["plain", "table_aware"])
     ap.add_argument("--scope", default="company", choices=["company", "global"])
     ap.add_argument("--pages", type=int, default=3, help="pages pasted into the prompt")
-    ap.add_argument("--carry", default="operands", choices=["operands", "expr"], help="what earlier turns show the model: operands, or operands + computed expression")
+    ap.add_argument("--carry", default="operands", choices=["operands", "expr", "cells"], help="what earlier turns show the model: operands; operands + computed expression; or cells (row/column per operand + result expression)")
     ap.add_argument("--verify", action="store_true", help="program mode: re-check each operand against the page in a second call")
     ap.add_argument("--escalate", default=None, metavar="MODEL", help="re-answer turns the free router flags (abstain / ungrounded operand) with this stronger model, e.g. claude-sonnet-5-5")
     ap.add_argument("--escalate-pages", type=int, default=6)

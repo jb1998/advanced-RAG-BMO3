@@ -115,12 +115,12 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
                     step.update(output={"pages": found}, metadata={"gold_page": conv.page_id, "gold_page_rank": rank})
             # 3. answer
             context = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
-            base = answer_prompt(context, history, turn.question, used, exprs)
+            base = answer_prompt(context, history, turn.question, used, exprs, cfg.carry == "cells")
             reply = llm(system_prompt(cfg.answer, cfg.page_rule, cfg.wording), base, name="answer")
             pred, operands = parse_reply_value(reply, cfg.answer)
             if pred == ABSTAIN and cfg.abstain_retry_pages > cfg.pages_in_prompt:
                 wider = [pages[p].prompt_text(cfg.render) for p in found[: cfg.abstain_retry_pages]]
-                base = answer_prompt(wider, history, turn.question, used, exprs)
+                base = answer_prompt(wider, history, turn.question, used, exprs, cfg.carry == "cells")
                 retry = llm(system_prompt(cfg.answer, cfg.page_rule, cfg.wording), base, name="answer_retry")
                 pred2, operands2 = parse_reply_value(retry, cfg.answer)
                 if pred2 != ABSTAIN:
@@ -136,7 +136,7 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
                 shown = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
                 if should_escalate(pred == ABSTAIN, operands, shown, prior):
                     wide = [pages[p].prompt_text(cfg.render) for p in found[: cfg.escalate_pages]]
-                    big_base = answer_prompt(wide, history, turn.question, used, exprs)
+                    big_base = answer_prompt(wide, history, turn.question, used, exprs, cfg.carry == "cells")
                     draft = None if pred == ABSTAIN else reply
                     big = cfg.escalate_llm(ANSWER_SYSTEM[cfg.answer], escalation_prompt(big_base, draft), name="escalate")
                     pred_big, operands_big = parse_reply_value(big, cfg.answer)
@@ -164,7 +164,7 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
         prior |= {abs(o.value) for o in operands if o.value is not None}
         if isinstance(pred, float):
             prior.add(abs(pred))
-        exprs.append(_expression(reply) if cfg.carry == "expr" and pred != ABSTAIN else "")
+        exprs.append(_expression(reply) if cfg.carry in ("expr", "cells") and pred != ABSTAIN else "")
     tracer.finish_conversation(conv.conv_id, records)
     return records
 
