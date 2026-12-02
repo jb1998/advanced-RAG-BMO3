@@ -105,3 +105,16 @@ ceiling is not label noise. Of 150 held-out first errors (the rest are cascades)
 gold page: 34 read from another page in the prompt, 15 had the gold page missing, 9 were unit-scale conversions and
 13 match no page. 38 picked the wrong cell on the right page and 24 used the right numbers with the wrong operation.
 Next: let the model point at numbers by page and cell address instead of copying them (`--answer pointer`).
+
+## `--answer pointer` (tried, rejected)
+Every number on the pages gets an address (`P1.R2C3` for a cell, `P1.T7` for a number in the text). The model writes
+steps such as `subtract(P1.R2C1, P1.R2C2)` and Python looks up the values. The whole conversation is one growing
+program, and a later turn may fix an earlier step. On tune (run `pointer_v1`, Haiku) it scored 0.729 against 0.801
+for the best setup. The paired difference is 7.1 points in favour of the best setup, 95% CI [+3.3, +11.4]; 28 turns
+broke and 3 were fixed (McNemar p = 5e-6). Conversation accuracy fell from 0.68 to 0.57.
+Why it lost (the 28 broken turns): 10 picked the wrong cell or operation by address, 7 abstained or gave a step that
+could not be resolved, 6 were cascades, and 5 flipped a sign because a bracketed cell was read as negative while gold
+keeps the magnitude. Smaller causes: an average of three years was rejected because `add` takes two arguments, and
+"$1.1 billion" came back as 1.1 instead of 1100. Fixes of earlier steps were used on 39 turns and were right on 30.
+Haiku chooses cells less accurately by address than by copying the printed value. Voting over several samples
+was planned only if this gained, so it was not run.
