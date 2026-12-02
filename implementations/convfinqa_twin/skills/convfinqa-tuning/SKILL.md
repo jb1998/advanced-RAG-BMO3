@@ -70,6 +70,9 @@ Run everything from that folder with `uv run --with 'mlflow>=3.18,<3.19' --with 
 - `--wording v3` (run wording_v3, tune): rule "a change 'over' a base value is percent_change". 0.7749 vs 0.8006
   (A-B +2.6, CI [-0.3, +6.2], McNemar 14 vs 5, p=0.064). Tie/worse; the rule fixed some turns and broke more. Rejected.
   Lesson: single-example rules and table re-rendering both lose to the shipped markdown. Not run on held-out.
+- `--carry cells` (run carry_cells, tune): earlier operands shown as [row, column] cells plus the result expression.
+  0.7949 vs 0.8006 (A-B +0.6, CI [-1.1, +2.8], McNemar 4 vs 2, p=0.69), cost $0.137 vs $0.051. A tie, so rejected.
+  Richer memory of earlier turns does not help: cascades come from a wrong first value, not from losing the anchor.
 
 ## Why turns fail (70 wrong tune turns of `abstain_retry6`, `twin/diagnose.py`)
 
