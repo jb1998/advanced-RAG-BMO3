@@ -122,3 +122,20 @@ Run `python run_summary.py`, read the table, update the "Findings" in the spec, 
 
 ## Final held-out (third and last use)
 `heldout_final_report`, best config, Haiku only, 321 conversations / 1139 turns: turn accuracy 0.6778, conversation accuracy 0.5327, cost $0.02 (cached). Matches `heldout_retry6` (0.6787; McNemar 3 vs 2, p=1.0). Held-out is now spent.
+
+## Gold-label audit ($0, `gold_audit.py`)
+Executes every gold program and checks it against the page and the question. Only 37 of 1490 dev turns are suspect (15 gold operand not on the page, 11 program does not reproduce the answer, 11 wording contradicts the operation). Accuracy on unflagged turns: tune 0.796 (vs 0.801), held-out 0.680 (vs 0.678). **The ceiling is not label noise.**
+First errors (wrong turns with no earlier wrong turn) by how the model's operands relate to the gold program:
+
+| | Tune | Held-out |
+|---|---|---|
+| First errors / cascades | 32 / 38 | 150 / 217 |
+| Same operands, other operation | 11 | 24 |
+| Wrong cell, numbers on the gold page | 9 | 38 |
+| Number not on the gold page | 9 | 71 |
+| ...of which read from another shown page | 4 | 34 |
+| ...gold page not shown | 4 | 15 |
+| ...scale conversion (x/÷ 1000, 1e6) | 0 | 9 |
+| ...on no shown page | 1 | 13 |
+
+On held-out, wrong-page reads are the largest fixable group. Next idea tested from this: page-addressed operands (`--answer pointer`).

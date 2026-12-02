@@ -96,3 +96,12 @@ Best config with Sonnet 5.5 as the only model, tune split: 0.815 vs 0.801 for Ha
 McNemar p=0.36), cost $4.69 vs $0.05. No detectable gain from a model about 20x the price, so the remaining errors
 are mostly not a Haiku limit. Likely causes: arguably wrong gold labels, retrieval misses and ambiguous tables.
 Recommendation: stay on Haiku and use the third held-out run for the final report.
+
+## Gold-label audit (done, $0)
+
+`gold_audit.py` executes each gold program and checks it against the page and the question. Only 37 of 1490 turns
+(2.5%) look mislabelled, and accuracy on the unflagged turns barely moves (tune 0.796, held-out 0.680). So the
+ceiling is not label noise. Of 150 held-out first errors (the rest are cascades), 71 use a number that is not on the
+gold page: 34 read from another page in the prompt, 15 had the gold page missing, 9 were unit-scale conversions and
+13 match no page. 38 picked the wrong cell on the right page and 24 used the right numbers with the wrong operation.
+Next: let the model point at numbers by page and cell address instead of copying them (`--answer pointer`).
