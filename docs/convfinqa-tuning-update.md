@@ -141,6 +141,12 @@ Best config is unchanged. Everything below was measured on tune against `abstain
 - **Label conventions are inconsistent.** "Change" is sometimes earlier minus later and sometimes the reverse; "in
   percentage" is sometimes x100 and sometimes not. That caps what any prompt rule can fix.
 
+- **Three more page-ranking ideas** (`retrieval_page_tests.py`, tune only, no model calls). Baseline hit@1 0.746,
+  hit@3 0.946. Matching years against table column headers: +0.011 at best, CI touches zero. Locking to the first
+  turn's filing: -0.011. A small learned ranker (5-fold by conversation): hit@1 +0.006 but hit@3 -0.037. None helps.
+  Of 64 misses with a year named, the years cannot tell the top page from the gold page in 40, and in 19 the top page
+  is already from the right report year, so the filing is right and the page inside it is wrong.
+
 ### Paid experiments (all rejected)
 | Run | Change | Cost | Result vs best |
 |---|---|---|---|

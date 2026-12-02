@@ -211,3 +211,11 @@ Cell choice is 71% of the in-prompt errors. Prompt fixes for it (`--verify`, `--
   dominate the bill). Turn accuracy 0.9 points below abstain_retry6 (CI [-0.019, +0.040], McNemar 9 vs 6, p=0.61).
   No gain; rejected.
 - Prompt caching (native SDK only) could cut the 2.3M input tokens, but a run costs about $0.25, so the saving is small.
+
+### Three free page-ranking tests ($0, `retrieval_page_tests.py`, tune only, 351 turns, no model calls)
+Baseline (best config's retrieval): hit@1 0.746, hit@3 0.946, MRR 0.844. Gold is at rank 2-3 on 70 turns, not in the top 10 on 2.
+- **A. Column-year match** (pages whose table header covers the years named so far move up): bonus 2 gives hit@1 +0.011 (CI [0.000, +0.025], 5 up / 1 down), bonus 3 +0.011 (CI [-0.032, +0.056], 13 / 9), bonus 5 0.000 and hit@3 -0.020. No real effect.
+- **B. Filing lock** (prefer pages from the first turn's top filing): hit@1 -0.011 at bonus 2-5 (4 up / 8 down). Worse. A+B: no effect.
+- **C. Learned ranker** (logistic regression, 9 features, 5-fold by conversation): hit@1 +0.006, hit@3 -0.037 (CI [-0.079, 0.000]). Worse at the depth that matters.
+- Why A cannot do much: of 64 misses with a year named, the top page covers the named years as well as gold in 40, gold covers more in 18, less in 6; and in 19 the top page is already from gold's report year (right filing, wrong page inside it). 42 turns have gold pages with no year in the table header. Years do not separate near-identical sibling pages.
+- All three only reorder the same top 10, and an earlier paid test (`year_rerank3`, `page_choice`) showed reordering does not change answers. The page-choice gap needs different evidence, not another ranking signal.
