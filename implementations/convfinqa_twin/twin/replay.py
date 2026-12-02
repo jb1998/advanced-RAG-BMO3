@@ -24,6 +24,7 @@ from .data import ABSTAIN, Conversation, Page
 from .diagnose import diagnose
 from .escalate import escalation_prompt, numbers_in, should_escalate
 from .metrics import extra_scores
+from .pointer import Program, address_pages, answer_turn, pointer_prompt
 from .retrieval import SearchConfig, Searcher
 from .tracing import Tracer
 
@@ -33,7 +34,7 @@ class TwinConfig:
     query: str = "rewrite"  # raw | history | recent | focus | rewrite
     memory: str = "none"  # none | pages (carry the conversation's best pages forward)
     memory_weight: float = 0.5
-    answer: str = "program"  # direct | program
+    answer: str = "program"  # direct | program | pointer
     scope: str = "company"  # company | global
     pages_in_prompt: int = 3
     carry: str = "operands"  # operands | expr (also show each earlier turn's computed expression)
@@ -93,6 +94,7 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
     prior: set[float] = set()  # numbers named by earlier answers, so a carried value counts as grounded
     wrong_before = False  # an earlier turn of this conversation was wrong
     exprs: list[str] = []  # expression each earlier answer computed (shown only with carry=expr)
+    program = Program()  # --answer pointer: the conversation's growing program
     records = []
     memory = PageMemory(cfg.memory, weight=cfg.memory_weight)
     scope_key = conv.company if cfg.scope == "company" else "ALL"
@@ -114,35 +116,12 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
                 if step is not None:
                     step.update(output={"pages": found}, metadata={"gold_page": conv.page_id, "gold_page_rank": rank})
             # 3. answer
-            context = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
-            base = answer_prompt(context, history, turn.question, used, exprs, cfg.carry == "cells")
-            reply = llm(system_prompt(cfg.answer, cfg.page_rule, cfg.wording), base, name="answer")
-            pred, operands = parse_reply_value(reply, cfg.answer)
-            if pred == ABSTAIN and cfg.abstain_retry_pages > cfg.pages_in_prompt:
-                wider = [pages[p].prompt_text(cfg.render) for p in found[: cfg.abstain_retry_pages]]
-                base = answer_prompt(wider, history, turn.question, used, exprs, cfg.carry == "cells")
-                retry = llm(system_prompt(cfg.answer, cfg.page_rule, cfg.wording), base, name="answer_retry")
-                pred2, operands2 = parse_reply_value(retry, cfg.answer)
-                if pred2 != ABSTAIN:
-                    reply, pred, operands = retry, pred2, operands2
-            if cfg.verify and cfg.answer == "program" and pred != ABSTAIN and operands:
-                checked = llm(VERIFY_SYSTEM, verify_prompt(base, reply), name="verify")
-                pred3, operands3 = parse_reply_value(checked, cfg.answer)
-                if pred3 != ABSTAIN:
-                    reply, pred, operands = checked, pred3, operands3
-            # 3c. escalate: the router flags unreliable answers; the stronger model answers them instead
-            escalated, draft_pred = False, ""
-            if cfg.escalate_llm is not None and cfg.answer == "program":
-                shown = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
-                if should_escalate(pred == ABSTAIN, operands, shown, prior):
-                    wide = [pages[p].prompt_text(cfg.render) for p in found[: cfg.escalate_pages]]
-                    big_base = answer_prompt(wide, history, turn.question, used, exprs, cfg.carry == "cells")
-                    draft = None if pred == ABSTAIN else reply
-                    big = cfg.escalate_llm(ANSWER_SYSTEM[cfg.answer], escalation_prompt(big_base, draft), name="escalate")
-                    pred_big, operands_big = parse_reply_value(big, cfg.answer)
-                    escalated, draft_pred = True, pred
-                    if pred_big != ABSTAIN or pred == ABSTAIN:
-                        reply, pred, operands = big, pred_big, operands_big
+            if cfg.answer == "pointer":
+                reply, pred, operands = _pointer_answer(llm, cfg, pages, found, history, program, turn.question, t)
+                escalated, draft_pred = False, ""
+            else:
+                reply, pred, operands, escalated, draft_pred = _answer(llm, cfg, pages, found, history, used, exprs,
+                                                                       prior, turn.question)
             # 4. score
             record = TurnRecord(
                 conv.conv_id, t, turn.question, query, conv.page_id, rank, 0 < rank <= cfg.pages_in_prompt, pred, turn.gold,
@@ -167,6 +146,56 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
         exprs.append(_expression(reply) if cfg.carry in ("expr", "cells") and pred != ABSTAIN else "")
     tracer.finish_conversation(conv.conv_id, records)
     return records
+
+
+def _pointer_answer(llm, cfg: TwinConfig, pages, found, history, program: Program, question: str, t: int):
+    """--answer pointer: addressed pages in, steps out; Python resolves addresses and runs the conversation's program."""
+    system = ANSWER_SYSTEM["pointer"]
+    addressed = address_pages([pages[p] for p in found[: cfg.pages_in_prompt]])
+    reply = llm(system, pointer_prompt(addressed, history, program, question), name="answer")
+    pred, operands = answer_turn(reply, addressed, program, t)
+    if pred == ABSTAIN and cfg.abstain_retry_pages > cfg.pages_in_prompt:
+        wider = address_pages([pages[p] for p in found[: cfg.abstain_retry_pages]])
+        retry = llm(system, pointer_prompt(wider, history, program, question), name="answer_retry")
+        pred2, operands2 = answer_turn(retry, wider, program, t)
+        if pred2 != ABSTAIN:
+            reply, pred, operands = retry, pred2, operands2
+    return reply, pred, operands
+
+
+def _answer(llm, cfg: TwinConfig, pages, found, history, used, exprs, prior, question: str):
+    """direct / program modes: (reply, pred, operands, escalated, draft_pred), with abstain-retry, verify, escalation."""
+    system = system_prompt(cfg.answer, cfg.page_rule, cfg.wording)
+    context = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
+    base = answer_prompt(context, history, question, used, exprs, cfg.carry == "cells")
+    reply = llm(system, base, name="answer")
+    pred, operands = parse_reply_value(reply, cfg.answer)
+    if pred == ABSTAIN and cfg.abstain_retry_pages > cfg.pages_in_prompt:
+        wider = [pages[p].prompt_text(cfg.render) for p in found[: cfg.abstain_retry_pages]]
+        base = answer_prompt(wider, history, question, used, exprs, cfg.carry == "cells")
+        retry = llm(system, base, name="answer_retry")
+        pred2, operands2 = parse_reply_value(retry, cfg.answer)
+        if pred2 != ABSTAIN:
+            reply, pred, operands = retry, pred2, operands2
+    if cfg.verify and cfg.answer == "program" and pred != ABSTAIN and operands:
+        checked = llm(VERIFY_SYSTEM, verify_prompt(base, reply), name="verify")
+        pred3, operands3 = parse_reply_value(checked, cfg.answer)
+        if pred3 != ABSTAIN:
+            reply, pred, operands = checked, pred3, operands3
+    # escalate: the router flags unreliable answers; the stronger model answers them instead
+    escalated, draft_pred = False, ""
+    if cfg.escalate_llm is not None and cfg.answer == "program":
+        shown = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
+        if should_escalate(pred == ABSTAIN, operands, shown, prior):
+            wide = [pages[p].prompt_text(cfg.render) for p in found[: cfg.escalate_pages]]
+            big_base = answer_prompt(wide, history, question, used, exprs, cfg.carry == "cells")
+            draft = None if pred == ABSTAIN else reply
+            big = cfg.escalate_llm(ANSWER_SYSTEM[cfg.answer], escalation_prompt(big_base, draft), name="escalate")
+            pred_big, operands_big = parse_reply_value(big, cfg.answer)
+            escalated, draft_pred = True, pred
+            if pred_big != ABSTAIN or pred == ABSTAIN:
+                reply, pred, operands = big, pred_big, operands_big
+    return reply, pred, operands, escalated, draft_pred
 
 
 def run_all(conversations, pages, searcher, llm, cfg: TwinConfig, workers: int = 8,

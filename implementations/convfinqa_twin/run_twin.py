@@ -68,7 +68,7 @@ def main() -> None:
     ap.add_argument("--overwrite", action="store_true", help="allow reusing a --tag that already has a saved run")
     ap.add_argument("--query", default="rewrite", choices=["raw", "history", "recent", "focus", "rewrite"])
     ap.add_argument("--memory", default="none", choices=["none", "pages"], help="carry the conversation's best pages forward")
-    ap.add_argument("--answer", default="program", choices=["direct", "program"])
+    ap.add_argument("--answer", default="program", choices=["direct", "program", "pointer"], help="pointer: numbers by page/cell address, the conversation as one program")
     ap.add_argument("--method", default="bm25", choices=["bm25", "dense", "hybrid"])
     ap.add_argument("--rerank", action="store_true")
     ap.add_argument("--chunks", default="plain", choices=["plain", "table_aware"])
@@ -130,7 +130,7 @@ def main() -> None:
     settings = dict(model=model, query=args.query, memory=args.memory, answer=args.answer, method=args.method, rerank=args.rerank,
                     chunks=args.chunks, scope=args.scope, pages=args.pages, abstain_retry=args.abstain_retry, carry=args.carry, verify=args.verify, page_rule=args.page_rule, render=args.render, wording=args.wording, escalate=args.escalate, escalate_pages=args.escalate_pages, n=len(sample))
     ids = dict(config_id=runinfo.config_id(settings),
-               prompt_hash=runinfo.prompt_hash(system_prompt("program", args.page_rule, args.wording), f"render-{args.render}", REWRITE_SYSTEM, VERIFY_SYSTEM if args.verify else "", "escalate-v1" if args.escalate else ""),
+               prompt_hash=runinfo.prompt_hash(ANSWER_SYSTEM["pointer"] if args.answer == "pointer" else system_prompt("program", args.page_rule, args.wording), f"render-{args.render}", REWRITE_SYSTEM, VERIFY_SYSTEM if args.verify else "", "escalate-v1" if args.escalate else ""),
                git_sha=runinfo.git_sha(), git_commit=runinfo.git_full(), sample_id=runinfo.sample_id(sample), split=args.split,
                run_id=f"{args.tag}-{time.strftime('%Y%m%d-%H%M%S')}")
     settings.update(ids)

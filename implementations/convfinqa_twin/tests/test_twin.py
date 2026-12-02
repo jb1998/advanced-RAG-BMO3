@@ -258,3 +258,57 @@ def test_carry_cells_renders_row_and_column():
     out = t.render()
     assert '[row "net sales", column "2017"] = 5' in out and "(result = 5)" in out
     assert "cells" not in PriorTurn(question="q", answer="5").render()
+
+
+# --------------------------------------------------------------------------- #
+# --answer pointer
+# --------------------------------------------------------------------------- #
+def _pointer_page():
+    from twin.data import Page
+
+    return Page("X/2009/page_1.pdf", "X", "2009", ("revenue rose 12.5 % to $ 1,200 million in 2009 .",),
+                (("", "2009", "2008"), ("revenue", "$ 1200", "$ 1000"), ("loss", "( 30 )", "-20")), ())
+
+
+def test_pointer_addresses_cells_and_text():
+    from twin.pointer import address_pages, cell_value
+
+    a = address_pages([_pointer_page()])
+    assert a.refs["P1.R1C1"].value == 1200 and a.refs["P1.R1C2"].value == 1000
+    assert a.refs["P1.R2C1"].value == -30 and a.refs["P1.R2C2"].value == -20  # parentheses and minus are negative
+    assert a.refs["P1.R1C1"].label == "revenue | 2009"
+    assert a.refs["P1.T1"].value == 12.5 and a.refs["P1.T2"].value == 1200
+    assert "2009 [C1]" in a.texts[0] and "| R1 | revenue |" in a.texts[0]
+    assert "in 2009 ." in a.texts[0]  # years are not tagged
+    assert cell_value("n/a") is None
+
+
+def test_pointer_program_grows_across_turns_and_fixes():
+    from twin.data import ABSTAIN
+    from twin.pointer import Program, address_pages, answer_turn
+
+    a = address_pages([_pointer_page()])
+    prog = Program()
+    assert answer_turn('{"steps": ["P1.R1C1"]}', a, prog, 0)[0] == 1200
+    assert answer_turn('{"steps": ["subtract(#0, P1.R1C2)", "divide(#1, P1.R1C2)"]}', a, prog, 1)[0] == 0.2
+    assert len(prog.steps) == 3
+    # a fix to #0 re-computes the steps built on it
+    val, ops = answer_turn('{"steps": ["multiply(#2, 100)"], "fix": {"#0": "P1.R1C2"}}', a, prog, 2)
+    assert prog.steps[1].value == 0 and val == 0
+    # an unknown address abstains and leaves the program as it was
+    assert answer_turn('{"steps": ["add(P9.R1C1, 1)"]}', a, prog, 3)[0] == ABSTAIN
+    assert len(prog.steps) == 4
+    assert answer_turn('{"steps": [], "abstain": true}', a, prog, 3)[0] == ABSTAIN
+    assert answer_turn('{"steps": ["greater(P1.R1C1, P1.R1C2)"]}', a, prog, 3)[0] == "yes"
+
+
+def test_pointer_operands_and_prompt():
+    from twin.pointer import Program, address_pages, answer_turn, pointer_prompt
+
+    a = address_pages([_pointer_page()])
+    prog = Program()
+    _, ops = answer_turn('{"steps": ["subtract(P1.R1C1, P1.R1C2)"]}', a, prog, 0)
+    assert [(o.item, o.year, o.value) for o in ops] == [("revenue", "2009", 1200), ("revenue", "2008", 1000)]
+    text = pointer_prompt(a, [("what was the change?", "200")], prog, "and in percent?")
+    assert "#0 = subtract(1200 {revenue | 2009}, 1000 {revenue | 2008}) -> 200" in text
+    assert "NEXT STEP: #1" in text

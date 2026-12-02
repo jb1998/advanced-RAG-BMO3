@@ -75,6 +75,10 @@ ANSWER_SYSTEM = {
     "- For a value read straight from a page, the expression is that number.",
     "direct": _RULES + "- Return JSON only: {\"answer\": <the final number>, \"abstain\": false}.",
 }
+# --answer pointer: numbers by page/cell address, the conversation as one program (see pointer.py)
+from .pointer import POINTER_FORMAT  # noqa: E402
+
+ANSWER_SYSTEM["pointer"] = _RULES + POINTER_FORMAT
 
 # --page-rule first: several filings of one company are pasted together, best match first. Without a rule the model
 # tends to read the newest one; the 70-failure analysis found this behind several wrong-page errors.
