@@ -126,11 +126,15 @@ the best setup (CI [-14.3, -3.8], McNemar 7 vs 38). The pointer idea is closed.
 Best config is unchanged. Everything below was measured on tune against `abstain_retry6` (0.8006) with Haiku 5.5.
 
 ### Free analyses ($0)
-- **Held-out gap (0.801 tune vs 0.678 held-out).** `split_gap*.py` and `split_evidence.py`: the gap is mostly
-  evidence difficulty on held-out, not tuning on tune. Held-out has more turns whose gold page is missing or shares a
-  filing with other years.
-- **Page-memory weight sweep** (`retrieval_year_sweep.py`): flat. A year-aware page re-rank changed page-miss
-  rates by less than a point.
+- **Held-out gap (0.801 tune vs 0.678 held-out)** (`split_gap*.py`): page choice is the main driver. The gold page is
+  the top-ranked page for 75% of tune turns and 66% of held-out turns, and accuracy is 0.859 vs 0.784 at rank 1 and
+  0.783 vs 0.547 at rank 2-3. Same-company filings repeat the same tables, and the question's year equals the gold
+  report year only 57% of the time. Company mix matters too: ETR is 9.5% of held-out turns at 0.463 accuracy; held-out
+  without the three worst companies is 0.708. Not label noise, question wording or turn position.
+- **Page-memory weight sweep** (`run_retrieval.py`): memory helps by about 1 point of failure@3, and the weight does
+  not matter above 0.5. Pooling pages harder is not a lever.
+- **Page order fixes** (`year_rerank3`, `page_choice`): no difference (A-B +0.003 and 0.000), because they only
+  reorder the same three pages and the model already uses the right page when it is shown.
 - **Gold page contains the gold numbers** for all 52 wrong tune turns that had the gold page in the prompt. The model
   has what it needs and picks the wrong cell: of those, cell choice 71%, operation 9, abstain 5, extra number 1
   (`split_cell_vs_op.py`).
@@ -141,7 +145,7 @@ Best config is unchanged. Everything below was measured on tune against `abstain
 | Run | Change | Cost | Result vs best |
 |---|---|---|---|
 | `pointer_v1`, `pointer_v2` | `--answer pointer` | see above | 0.729 / lower; rejected |
-| `year_rerank`, `page_choice` | page order fixes (`--year-rerank`, `--page-choice`) | small | no effect |
+| `year_rerank3`, `page_choice` | page order fixes (`--year-rerank 3`, `--page-choice`) | $0.09 / $0.22 | no difference |
 | `skill_cell_care` | `prompts/cell_care.md` (check row/column before reading a cell) | $0.26 | +1.1 pts, CI [-0.3, +2.9]; 1 fixed, 6 broke |
 | `skill_targeted` | `prompts/targeted_rules.md` (three conventions from the wrong turns) | $0.25 | 5 fixed, 9 broke; ADBE and SLB came back x1000, RSG lost its sign |
 | `skill_fewshot` | `prompts/fewshot.md` (synthetic worked examples) | $0.25 | +2.0 pts, CI [-0.3, +4.7]; McNemar 9 vs 2, p=0.065 |
