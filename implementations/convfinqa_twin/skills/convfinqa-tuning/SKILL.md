@@ -195,3 +195,10 @@ Cell choice is 71% of the in-prompt errors. Prompt fixes for it (`--verify`, `--
   Turn accuracy 1.1 points below abstain_retry6 (CI [-0.013, +0.043]), strict 3.1 points below (CI [+0.003, +0.067], A better).
   Breakages: ADBE and SLB answers came back x1000 (unit scaling), RSG negatives lost their sign. Rejected.
 - Lesson: every appended rule shifts behaviour on turns it was not written for. Cost $0.25 per run.
+
+## Few-shot examples (tune, Haiku)
+
+- `--skill prompts/fewshot.md` (three invented examples on cell choice, no tune data): 9 turns broke, 2 fixed.
+  Turn accuracy 2.0 points below abstain_retry6 (CI [-0.003, +0.047], McNemar p=0.065). Rejected. $0.25.
+- Three appended-prompt attempts (rules, targeted conventions, few-shot) all came out equal or worse. The prompt text is
+  not the limiting factor for Haiku on this task.
