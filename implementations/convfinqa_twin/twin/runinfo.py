@@ -99,7 +99,7 @@ def turns_frame(conversations):
 
 # Flags that define a pipeline; a run's "changes" are the ones that differ from the best known setup.
 BEST = dict(query="history", memory="pages", answer="program", method="hybrid", rerank=False, chunks="table_aware",
-            scope="company", pages=3, abstain_retry=6, carry="operands", verify=False, page_rule="", escalate=None)
+            scope="company", pages=3, abstain_retry=6, carry="operands", verify=False, page_rule="", render="markdown", wording="", escalate=None)
 
 
 def commit_subject(repo: Path | None = None) -> str:

@@ -37,6 +37,8 @@ class TwinConfig:
     scope: str = "company"  # company | global
     pages_in_prompt: int = 3
     carry: str = "operands"  # operands | expr (also show each earlier turn's computed expression)
+    render: str = "markdown"  # markdown | clean | facts: how a page's table is written in the prompt
+    wording: str = ""  # "" | v3: extra operation-wording rule
     page_rule: str = ""  # "" | first: tell the model how to choose between filing years
     verify: bool = False  # program mode: a second call re-checks each operand against the page
     escalate_llm: object = None  # a stronger model; when set, turns the router flags are re-answered by it
@@ -112,14 +114,14 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
                 if step is not None:
                     step.update(output={"pages": found}, metadata={"gold_page": conv.page_id, "gold_page_rank": rank})
             # 3. answer
-            context = [pages[p].full_text() for p in found[: cfg.pages_in_prompt]]
+            context = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
             base = answer_prompt(context, history, turn.question, used, exprs)
-            reply = llm(system_prompt(cfg.answer, cfg.page_rule), base, name="answer")
+            reply = llm(system_prompt(cfg.answer, cfg.page_rule, cfg.wording), base, name="answer")
             pred, operands = parse_reply_value(reply, cfg.answer)
             if pred == ABSTAIN and cfg.abstain_retry_pages > cfg.pages_in_prompt:
-                wider = [pages[p].full_text() for p in found[: cfg.abstain_retry_pages]]
+                wider = [pages[p].prompt_text(cfg.render) for p in found[: cfg.abstain_retry_pages]]
                 base = answer_prompt(wider, history, turn.question, used, exprs)
-                retry = llm(system_prompt(cfg.answer, cfg.page_rule), base, name="answer_retry")
+                retry = llm(system_prompt(cfg.answer, cfg.page_rule, cfg.wording), base, name="answer_retry")
                 pred2, operands2 = parse_reply_value(retry, cfg.answer)
                 if pred2 != ABSTAIN:
                     reply, pred, operands = retry, pred2, operands2
@@ -131,9 +133,9 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
             # 3c. escalate: the router flags unreliable answers; the stronger model answers them instead
             escalated, draft_pred = False, ""
             if cfg.escalate_llm is not None and cfg.answer == "program":
-                shown = [pages[p].full_text() for p in found[: cfg.pages_in_prompt]]
+                shown = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
                 if should_escalate(pred == ABSTAIN, operands, shown, prior):
-                    wide = [pages[p].full_text() for p in found[: cfg.escalate_pages]]
+                    wide = [pages[p].prompt_text(cfg.render) for p in found[: cfg.escalate_pages]]
                     big_base = answer_prompt(wide, history, turn.question, used, exprs)
                     draft = None if pred == ABSTAIN else reply
                     big = cfg.escalate_llm(ANSWER_SYSTEM[cfg.answer], escalation_prompt(big_base, draft), name="escalate")

@@ -228,3 +228,23 @@ def test_diagnose_names_the_cause_in_order():
     assert diagnose(**{**base, "operands": [Operand(item="x", value=77.0)]})[0] == "wrong_page"
     assert diagnose(**{**base, "operands": [Operand(item="x", value=123.0)]})[0] == "operand_not_on_page"
     assert diagnose(**base)[0] == "wrong_cell_or_operation"
+
+
+def test_clean_table_repairs_source_artifacts_and_facts_repeat_headers():
+    from twin.data import Page
+
+    page = Page("X/2018/page_1.pdf", "X", "2018", ("amounts in millions",),
+                (("", "2018", "2017"), ("settlements", "$ 2014", "-3876 ( 3876 )"), ("2015 2013 2019", "48.5", "2013"), ("ending", "$ 196152", "172945")),
+                ())
+    assert page.clean_table() == [["item", "2018", "2017"], ["settlements", "-", "-3876"], ["2015-2019", "48.5", "-"], ["ending", "$ 196152", "172945"]]
+    facts = page.prompt_text("facts")
+    assert "settlements | 2018: - ; 2017: -3876" in facts and "ending | 2018: $ 196152 ; 2017: 172945" in facts
+    assert page.prompt_text("markdown") == page.full_text()
+
+
+def test_wording_v3_rule_is_opt_in_and_program_only():
+    from twin.answer import system_prompt
+
+    assert "over\" or \"relative to" in system_prompt("program", wording="v3")
+    assert system_prompt("program") == system_prompt("program", wording="")
+    assert system_prompt("direct", wording="v3") == system_prompt("direct")

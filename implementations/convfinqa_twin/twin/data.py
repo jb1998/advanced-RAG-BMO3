@@ -80,6 +80,27 @@ class Page:
             facts.append(f"{label.strip()} | " + " ; ".join(parts))
         return facts
 
+    def clean_table(self) -> list[list[str]]:
+        """The table with dash artifacts, doubled negatives and a blank corner header repaired."""
+        rows = [[clean_cell(c, header=(i == 0 or j == 0)) for j, c in enumerate(r)] for i, r in enumerate(self.table)]
+        if rows and not rows[0][0].strip():
+            rows[0][0] = "item"
+        return rows
+
+    def prompt_text(self, render: str = "markdown") -> str:
+        """The page as pasted into the prompt. markdown = as shipped; clean = repaired markdown;
+        facts = repaired, one line per row with the column header repeated on every value."""
+        if render == "markdown":
+            return self.full_text()
+        table = Page(self.page_id, self.company, self.year, self.pre_text, tuple(map(tuple, self.clean_table())), self.post_text)
+        if render == "clean":
+            return table.full_text()
+        if render != "facts":
+            raise ValueError(render)
+        facts = "\n".join(table.table_rows_as_facts())
+        head = "Table (each line: row label | column: value):\n" + facts if facts else ""
+        return "\n\n".join(x for x in (table.header, " ".join(table.pre_text), head, " ".join(table.post_text)) if x)
+
     def full_text(self) -> str:
         """The page as an LLM should read it: header, text, markdown table, text."""
         return "\n\n".join(
@@ -92,6 +113,24 @@ class Page:
             )
             if p
         )
+
+
+_DASH_CELL = re.compile(r"^\$?\s?(2013|2014)$")  # the source turned "-" / "—" into 2013 / 2014
+_DOUBLED = re.compile(r"^(-?[\d.,]+) \( ([\d.,]+) \)$")  # "-4000 ( 4000 )": the same number printed twice
+_RANGE = re.compile(r"\b((?:19|20)\d\d) 2013 ((?:19|20)\d\d)\b")  # "2015 2013 2019" = "2015-2019"
+
+
+def clean_cell(cell: str, header: bool = False) -> str:
+    """Undo the source's encoding accidents so a number is only a number (see Page.clean_table)."""
+    c = cell.strip()
+    if header:
+        return _RANGE.sub(r"\1-\2", c)
+    if _DASH_CELL.match(c):
+        return "-"  # empty cell
+    m = _DOUBLED.match(c)
+    if m and m.group(1).lstrip("-") == m.group(2):
+        return m.group(1)
+    return _RANGE.sub(r"\1-\2", c)
 
 
 @dataclass
