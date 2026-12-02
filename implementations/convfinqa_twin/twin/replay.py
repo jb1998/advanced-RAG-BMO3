@@ -50,6 +50,7 @@ class TwinConfig:
     year_rerank: int = 0  # >0: pages whose report year is the latest year named so far move up this many places
     page_choice: bool = False  # one cheap call picks the best of the top pages; it goes first
     abstain_retry_pages: int = 0  # >0: when the model abstains, ask once more with this many pages (0 = off)
+    examples: object = None  # ExamplePool (--examples): solved questions from other tune conversations added to the prompt
     search: SearchConfig = None  # type: ignore[assignment]
 
     def __post_init__(self) -> None:
@@ -134,7 +135,8 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
                 escalated, draft_pred = False, ""
             else:
                 reply, pred, operands, escalated, draft_pred = _answer(llm, cfg, pages, found, history, used, exprs,
-                                                                       prior, turn.question)
+                                                                       prior, turn.question,
+                                                                       cfg.examples.block(conv, turn.question) if cfg.examples else "")
             # 4. score
             record = TurnRecord(
                 conv.conv_id, t, turn.question, query, conv.page_id, rank, 0 < rank <= cfg.pages_in_prompt, pred, turn.gold,
@@ -176,9 +178,9 @@ def _pointer_answer(llm, cfg: TwinConfig, pages, found, history, program: Progra
     return reply, pred, operands
 
 
-def _answer(llm, cfg: TwinConfig, pages, found, history, used, exprs, prior, question: str):
+def _answer(llm, cfg: TwinConfig, pages, found, history, used, exprs, prior, question: str, extra: str = ""):
     """direct / program modes: (reply, pred, operands, escalated, draft_pred), with abstain-retry, verify, escalation."""
-    system = system_prompt(cfg.answer, cfg.page_rule, cfg.wording, cfg.skill)
+    system = system_prompt(cfg.answer, cfg.page_rule, cfg.wording, cfg.skill) + extra
     context = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
     base = answer_prompt(context, history, question, used, exprs, cfg.carry == "cells")
     reply = llm(system, base, name="answer")

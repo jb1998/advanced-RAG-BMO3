@@ -81,6 +81,7 @@ def main() -> None:
     ap.add_argument("--page-rule", default="", choices=["", "first"], help="first: prompt rule for choosing between filing years of one company")
     ap.add_argument("--render", default="markdown", choices=["markdown", "clean", "facts"], help="how a page's table is written in the prompt: as shipped, repaired markdown, or one 'row | column: value' line per row")
     ap.add_argument("--wording", default="", choices=["", "v3"], help="v3: extra rule, a change 'over' a base value is a percent change")
+    ap.add_argument("--examples", type=int, default=0, help="show this many solved tune questions from other conversations (program mode; tune pool only)")
     ap.add_argument("--skill", default="", help="path to a markdown file appended to the answer prompt (program mode)")
     ap.add_argument("--thinking", action="store_true", help="leave the model's own thinking on (max_tokens 4000); billed as output")
     ap.add_argument("--votes", type=int, default=1, help="answer samples per turn; the majority wins (extra samples at temperature 0.7)")
@@ -128,13 +129,20 @@ def main() -> None:
     skill_text = Path(args.skill).read_text() if args.skill else ""
     need_dense = args.method in {"dense", "hybrid"}
     searcher = Searcher(chunk_pages(pages, args.chunks, args.scope), need_dense=need_dense, need_rerank=args.rerank)
+    pool = None
+    if args.examples:
+        from twin.examples import ExamplePool
+        pool = ExamplePool(runinfo.split_conversations(conversations, "tune"), pages, args.examples)
     cfg = TwinConfig(
+        examples=pool,
         query=args.query, memory=args.memory, answer=args.answer, scope=args.scope, pages_in_prompt=args.pages, carry=args.carry, verify=args.verify, page_rule=args.page_rule, render=args.render, wording=args.wording, skill=skill_text, votes=args.votes, year_rerank=args.year_rerank, page_choice=args.page_choice, abstain_retry_pages=args.abstain_retry, escalate_llm=big, escalate_pages=args.escalate_pages,
         search=SearchConfig(method=args.method, rerank=args.rerank),
     )
 
     settings = dict(model=model, query=args.query, memory=args.memory, answer=args.answer, method=args.method, rerank=args.rerank,
                     chunks=args.chunks, scope=args.scope, pages=args.pages, abstain_retry=args.abstain_retry, carry=args.carry, verify=args.verify, page_rule=args.page_rule, render=args.render, wording=args.wording, escalate=args.escalate, escalate_pages=args.escalate_pages, n=len(sample))
+    if args.examples:
+        settings["examples"] = args.examples
     if args.skill:
         settings["skill"] = args.skill
     if args.thinking:
