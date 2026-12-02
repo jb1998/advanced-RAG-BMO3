@@ -19,7 +19,7 @@ from .tracing import enabled as tracing_enabled
 
 
 class LLM:
-    def __init__(self, choice: Any, max_tokens: int = 600):
+    def __init__(self, choice: Any, max_tokens: int = 600, thinking: bool = False):
         """``choice`` = one role from ``choose_models(...)``, e.g. ``MODELS.generation``."""
         self.traced = tracing_enabled()
         if self.traced:
@@ -34,7 +34,7 @@ class LLM:
 
         self.client = meter_client(OpenAI(api_key=resolve_api_key(names=("LLM_API_KEY", *KEY_NAMES)), base_url=resolve_base_url()))
         self.model = choice.model
-        self.params = choice.request_params(max_tokens=max_tokens, temperature=0.0)
+        self.params = choice.request_params(max_tokens=max_tokens, temperature=0.0, thinking=thinking)
         CACHE.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(CACHE / "llm.sqlite", check_same_thread=False)
         self._db.execute("CREATE TABLE IF NOT EXISTS r (k TEXT PRIMARY KEY, v TEXT)")

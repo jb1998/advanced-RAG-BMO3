@@ -82,6 +82,7 @@ def main() -> None:
     ap.add_argument("--render", default="markdown", choices=["markdown", "clean", "facts"], help="how a page's table is written in the prompt: as shipped, repaired markdown, or one 'row | column: value' line per row")
     ap.add_argument("--wording", default="", choices=["", "v3"], help="v3: extra rule, a change 'over' a base value is a percent change")
     ap.add_argument("--skill", default="", help="path to a markdown file appended to the answer prompt (program mode)")
+    ap.add_argument("--thinking", action="store_true", help="leave the model's own thinking on (max_tokens 4000); billed as output")
     ap.add_argument("--votes", type=int, default=1, help="answer samples per turn; the majority wins (extra samples at temperature 0.7)")
     ap.add_argument("--year-rerank", type=int, default=0, help="pages whose report year is the latest year named so far move up this many places")
     ap.add_argument("--page-choice", action="store_true", help="one extra call picks the best of the top pages; it is shown first")
@@ -119,7 +120,7 @@ def main() -> None:
         from aieng.advanced_rag.models import choose_models
 
         models = choose_models(args.family, generation=args.model, show=True)
-        llm, model = LLM(models.generation), models.generation.model
+        llm, model = LLM(models.generation, max_tokens=4000 if args.thinking else 600, thinking=args.thinking), models.generation.model
 
     big = None
     if args.escalate:
@@ -136,6 +137,8 @@ def main() -> None:
                     chunks=args.chunks, scope=args.scope, pages=args.pages, abstain_retry=args.abstain_retry, carry=args.carry, verify=args.verify, page_rule=args.page_rule, render=args.render, wording=args.wording, escalate=args.escalate, escalate_pages=args.escalate_pages, n=len(sample))
     if args.skill:
         settings["skill"] = args.skill
+    if args.thinking:
+        settings["thinking"] = True
     if args.votes > 1:
         settings["votes"] = args.votes
     if args.year_rerank:
