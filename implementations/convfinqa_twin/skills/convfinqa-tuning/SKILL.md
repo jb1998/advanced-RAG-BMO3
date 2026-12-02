@@ -171,3 +171,10 @@ It reorders pages inside the top 3 (hit@1 +3.7 points) and barely changes whethe
 - `--year-rerank 3` (`year_rerank3`, $0.09): turn accuracy A−B +0.003, CI [0.000, +0.009], McNemar 1 vs 0. No difference.
 - `--page-choice` (`page_choice`, $0.22, one extra Haiku call per turn): A−B 0.000, CI [−0.009, +0.009], McNemar 1 vs 1. No difference.
 Both only reorder the same three pages. The answer model already uses the right page when it is in the prompt, so page order is not the bottleneck. The held-out gap is not fixed by reordering; a system that sees more or different evidence (search, other filings) is needed to test the page theory properly.
+
+### Cell vs operation errors ($0, `split_cell_vs_op.py`, `abstain_retry6`, 52 wrong turns with the gold page in the prompt)
+Compared the numbers in the model's expression with the numbers in the gold program.
+- 37 cell errors: 20 used some right and some wrong numbers, 17 used none of the gold numbers (wrong column or year, wrong sibling row, wrong earlier value carried).
+- 9 operation errors: same numbers, wrong result (mostly operand order, e.g. 12.8 - 29.6 against gold 29.6 - 12.8, or a flipped ratio).
+- 5 abstained (no expression), 1 extra number added.
+Cell choice is 71% of the in-prompt errors. Prompt fixes for it (`--verify`, `--render`, `--carry cells`, pointer addresses) were all tried and rejected, so the remaining lever is more samples or a stronger model. Sonnet is not allowed, which leaves self-consistency voting on Haiku.
