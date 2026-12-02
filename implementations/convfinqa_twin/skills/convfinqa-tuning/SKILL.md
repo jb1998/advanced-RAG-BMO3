@@ -219,3 +219,7 @@ Baseline (best config's retrieval): hit@1 0.746, hit@3 0.946, MRR 0.844. Gold is
 - **C. Learned ranker** (logistic regression, 9 features, 5-fold by conversation): hit@1 +0.006, hit@3 -0.037 (CI [-0.079, 0.000]). Worse at the depth that matters.
 - Why A cannot do much: of 64 misses with a year named, the top page covers the named years as well as gold in 40, gold covers more in 18, less in 6; and in 19 the top page is already from gold's report year (right filing, wrong page inside it). 42 turns have gold pages with no year in the table header. Years do not separate near-identical sibling pages.
 - All three only reorder the same top 10, and an earlier paid test (`year_rerank3`, `page_choice`) showed reordering does not change answers. The page-choice gap needs different evidence, not another ranking signal.
+
+## Cell-choice tests (tune only)
+- Row-label baseline (free, `rowlabel_baseline.py`): plain word matching puts the gold operand's row first for 53% of the model's cell-error turns vs 81% on turns the model gets right; year-to-column match holds 100% vs 60%. Weakest where the model is weakest, so no override.
+- Real examples (`--examples 3`, $0.27): 3 solved tune turns from other conversations/pages, with gold program and row/column sources. Turn accuracy is lower than abstain_retry6 by 4.8 points (CI [+1.1, +8.8], McNemar p=0.005; 25 turns lost, 8 gained). Rejected: examples pull the model toward the example's rows and operations.

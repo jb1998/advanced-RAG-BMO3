@@ -227,3 +227,11 @@ Final: about 80% on the tuning questions, about 68% on fresh unseen questions.
 The big gains came from better search and from letting Python do the arithmetic. Everything after was equal or worse,
 so we stopped. Stay on Haiku and report the fresh-question score of about 68%. That set has been used three times and
 should not be used for more tuning.
+
+### Cell-choice tests (tune only)
+| Idea | Result |
+|---|---|
+| Python row-label baseline (free) | Finds the gold operand's row at rank 1 for 53% of the model's cell-error turns vs 81% on turns it gets right. Weakest where the model is weakest, so it cannot override it. |
+| Real-example retrieval (3 solved tune turns, $0.27) | Worse: -4.8 points turn accuracy vs abstain_retry6 (CI [+1.1, +8.8], McNemar p=0.005; 25 turns lost, 8 gained). Rejected. |
+
+Best config unchanged: `abstain_retry6`.
