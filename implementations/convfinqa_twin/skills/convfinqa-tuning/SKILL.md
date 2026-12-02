@@ -146,3 +146,13 @@ Numbers are given addresses (`P{page}.R{row}C{col}`, `P{page}.T{k}`), the model 
 - Broken turns: wrong cell or operation 10, abstain or unresolvable step 7, cascade 6, sign flip from bracketed cells 5. Also: `add` is limited to 2 arguments, so an average of three values fails, and scale words are lost ("$1.1 billion" became 1.1).
 - Lesson: Haiku chooses cells less accurately by address than by copying the printed value. Voting (step 3) was not run because it depended on a gain here.
 - `pointer_v2` (tune): unsigned cells, n-ary add, scale rule, JSON-only. Worse than v1 and than `abstain_retry6`: A-B -8.8 points, CI [-14.3, -3.8], McNemar 7 vs 38, p = 3e-6. Pointer line closed.
+
+## Why held-out is 0.678 vs tune 0.801 ($0, `split_gap*.py`, no model calls)
+- Gap 12.3 points. Splits by where the gold page ranked: top-1 share 75% tune vs 66% held (+7.1 points of the gap); accuracy with gold at rank 1 0.859 vs 0.784 (+5.6); with gold at rank 2-3 0.783 vs 0.547 (+4.6, offset by -2.4 from a larger share and -1.4 from the not-in-prompt group).
+- Page choice is the main driver. Gold not top-1: 0.473 acc on held-out vs 0.784 when top-1; those turns are 34% of held-out and 56% of its wrong turns. With gold in the prompt at rank 2-3, the model still picks the wrong filing (29 `wrong_page`, 74 cascades after one).
+- Same-company filings repeat the same tables (nearest sibling page has 67% row-label overlap on held-out); the question's year equals the gold report year only 57% of the time (49 of 86 first turns with a year, held-out), so the year does not identify the page.
+- Company mix: ETR is 9.5% of held-out turns (6.0% of tune) at 0.463 accuracy (retrieval top-1 only 30%, 11 filings, 103 pages); AMT 4.7% (0% in tune) at 0.528. The three worst companies are 28% of wrong turns; held-out without them is 0.708.
+- Cascades: 217 of 367 wrong turns; accuracy after an error 0.27 (tune 0.30). 76 of 150 conversations with an error start with gold at top-1, 50 at rank 2-3, 24 not in prompt.
+- Also weak on held-out: 2-column tables 0.545 (30% of wrong), "total" wording 0.642, multiply-last gold programs 0.404, page year 2008 0.494.
+- Not label noise, not question wording, not turn position (accuracy is flat across turn index on both).
+- Free idea to test next: pool the pages shown across a conversation's turns (gold is in the top 2 of pooled pages 84% of turns vs 66% per-turn top-1). Retrieval-only tests on tune first; held-out has been used three times.
