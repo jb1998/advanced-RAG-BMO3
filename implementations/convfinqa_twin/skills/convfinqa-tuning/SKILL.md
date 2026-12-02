@@ -178,3 +178,13 @@ Compared the numbers in the model's expression with the numbers in the gold prog
 - 9 operation errors: same numbers, wrong result (mostly operand order, e.g. 12.8 - 29.6 against gold 29.6 - 12.8, or a flipped ratio).
 - 5 abstained (no expression), 1 extra number added.
 Cell choice is 71% of the in-prompt errors. Prompt fixes for it (`--verify`, `--render`, `--carry cells`, pointer addresses) were all tried and rejected, so the remaining lever is more samples or a stronger model. Sonnet is not allowed, which leaves self-consistency voting on Haiku.
+
+## Cell-care skill and self-consistency voting (tune, Haiku)
+
+- `--skill prompts/cell_care.md` (rules appended to the answer prompt): turn accuracy 1.1 points BELOW abstain_retry6
+  (paired CI [-0.003, +0.029] for A-B, McNemar 5 vs 1, p=0.22). Not distinguishable, costs more prompt tokens. Rejected.
+- `--votes 3` could not run: Haiku 5.5 returns HTTP 400 "`temperature` is deprecated for this model", so a
+  temperature-0.7 sample is impossible. Anthropic's OpenAI-compat docs say the same for Claude 4.7+ (temperature below 1
+  is rejected). Voting would need diversity from the prompt (e.g. page order) instead; not tried.
+- The OpenAI-compat layer does not support prompt caching and is "not production-ready" per Anthropic's docs; native SDK
+  is the route to caching and thinking controls.
