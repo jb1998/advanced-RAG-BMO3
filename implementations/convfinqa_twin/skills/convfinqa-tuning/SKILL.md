@@ -166,3 +166,8 @@ Pages whose report year equals the largest year named so far in the conversation
 Baseline: hit@1 0.746, hit@3 0.946, failure@3 0.054, MRR 0.844. Bonus 3: 0.783 / 0.954 / 0.046 / 0.864. `max+1` (year or year+1) bonus 3: 0.786 / 0.949 / 0.051 / 0.871. Bonus 1 does nothing; 5 and 10 get worse.
 It reorders pages inside the top 3 (hit@1 +3.7 points) and barely changes whether the gold page is in the prompt. Tuned on one 100-conversation sample with two knobs, so the gain may be noise. Only worth a paid run if answer accuracy is sensitive to page order (not yet shown).
 (A first sweep accidentally covered all dev conversations, which include held-out; it was only a look at direction and was not used to pick the setting.)
+
+### Page order fixes, paid tune runs (Haiku, vs `abstain_retry6` 0.8006) — both rejected
+- `--year-rerank 3` (`year_rerank3`, $0.09): turn accuracy A−B +0.003, CI [0.000, +0.009], McNemar 1 vs 0. No difference.
+- `--page-choice` (`page_choice`, $0.22, one extra Haiku call per turn): A−B 0.000, CI [−0.009, +0.009], McNemar 1 vs 1. No difference.
+Both only reorder the same three pages. The answer model already uses the right page when it is in the prompt, so page order is not the bottleneck. The held-out gap is not fixed by reordering; a system that sees more or different evidence (search, other filings) is needed to test the page theory properly.
