@@ -182,45 +182,40 @@ system must find the right report page, pick the right numbers, and do the maths
 Final: about 80% on the tuning questions, about 68% on fresh unseen questions.
 
 ### What worked
-1. **Searching smarter.** Use earlier questions in the chat to build the search, mix keyword and meaning-based search,
-   and split tables sensibly. The biggest jump, about +16 points.
-2. **Letting Python do the maths.** The model writes the calculation and Python runs it. About +9 points.
-3. **Remembering which pages were used earlier in the conversation.** Cheaper runs and a solid base for later tests.
-4. **Short rules about wording.** For example "change" vs "percent change" vs "ratio". About +2.6 points.
-5. **A second try when the model gives up.** Ask once more with more pages. Helped on fresh questions too (65% to 68%).
+| What we did | In plain words | Effect |
+|---|---|---|
+| Searching smarter | Build the search from earlier questions in the chat, mix keyword and meaning-based search, split tables sensibly | +16 points (biggest jump) |
+| Python does the maths | The model writes the calculation, Python runs it | +9 points |
+| Page memory | Remember which pages were used earlier in the conversation | Cheaper runs, solid base for later tests |
+| Wording rules | "Change" vs "percent change" vs "ratio" | +2.6 points |
+| Second try on a give-up | If the model says "can't answer", ask once more with more pages | +2.6 points on fresh questions (65% to 68%) |
 
 ### What did not work
-**Giving the model more or different information**
-- More pages in the prompt: right page found more often, but extra pages distracted it, at 50% more cost.
-- Re-ranking, boosting by year, reordering pages, or asking the model to pick the page: no gain. The model already
-  uses the right page when it can see it.
-- Graph-based search: no gain on this data.
-
-**Changing how the data looks to the model**
-- One line per table row, or cleaning table glitches: equal or worse. The original table layout reads best.
-- Showing earlier calculations or table cells from previous turns: no change.
-
-**Changing how the model answers**
-- Pointing at numbers by address instead of copying them: clearly worse, 73% vs 80%, tried twice.
-- Extra rules written from its mistakes (units, signs, percentages): fixed 5 answers, broke 9.
-- A short "be careful with cells" note: fixed 1, broke 6.
-- Worked examples in the prompt: slightly better, not enough to trust.
-- Turning on the model's own thinking: no better, 2.5x the output, slower.
-
-**Double-checking and bigger models**
-- Asking the model to re-check its numbers: no better, 4x the cost.
-- Sending hard cases to Sonnet: tiny gain at 15x the cost.
-- Sonnet for everything: about 1.4 points better, within noise, about 90x the cost.
-- A small local model to decide the operation: disagreed with Haiku half the time; real errors are wrong table numbers.
-- Voting across several answers: could not run, the model rejects the setting needed for varied answers.
+| Area | What we tried | Result | Why |
+|---|---|---|---|
+| More or different information | More pages in the prompt | Worse, 50% more cost | Right page found more often, but extra pages distract |
+| | Re-ranking, year boost, reordering pages, asking the model to pick the page | No gain | Model already uses the right page when it sees it |
+| | Graph-based search | No gain | Not suited to this data |
+| How the data looks | One line per table row, or cleaning table glitches | Equal or worse | The original table layout reads best |
+| | Showing earlier calculations or cells from previous turns | No change | Memory format is not the cause of spreading mistakes |
+| How the model answers | Pointing at numbers by address (tried twice) | Clearly worse, 73% vs 80% | Picks the wrong cell more often than when copying |
+| | Extra rules written from its mistakes | Fixed 5, broke 9 | Some numbers came back 1000x too big |
+| | "Be careful with cells" note | Fixed 1, broke 6 | Overcorrects |
+| | Worked examples in the prompt | Slightly better, not trustworthy | Within noise |
+| | Turning on the model's own thinking | No better, 2.5x output, slower | The limit is not reasoning time |
+| Double-checking and bigger models | Model re-checks its own numbers | No better, 4x cost | Changes right answers as often as wrong ones |
+| | Send hard cases to Sonnet | Tiny gain, 15x cost | Free signals miss confident errors |
+| | Sonnet for everything | +1.4 points, within noise, about 90x cost | Errors are mostly not a model-size limit |
+| | Small local model to decide the operation | Disagreed with Haiku half the time | Real errors are wrong table numbers |
+| | Voting across several answers | Could not run | Model rejects the setting needed for varied answers |
 
 ### Why answers still go wrong
-- **One mistake spreads.** More than half of wrong answers follow an earlier wrong answer in the same conversation.
-- **Wrong cell, right page.** In most first mistakes the right number was on the page and the model picked a neighbour.
-- **Wrong page.** Fresh questions score lower because the right page is the top search result less often (66% vs 75%),
-  and one company has near-identical tables across years.
-- **Inconsistent answer key.** "Change" sometimes means earlier minus later, sometimes the reverse. Plain label errors
-  are only about 2.5%.
+| Cause | What happens |
+|---|---|
+| One mistake spreads | More than half of wrong answers follow an earlier wrong answer in the same conversation |
+| Wrong cell, right page | The right number is on the page and the model picks a neighbour |
+| Wrong page | Fresh questions score lower: right page is the top result 66% vs 75% of the time, and a company has near-identical tables across years |
+| Inconsistent answer key | "Change" sometimes means earlier minus later, sometimes the reverse. Plain label errors are only about 2.5% |
 
 ### Bottom line
 The big gains came from better search and from letting Python do the arithmetic. Everything after was equal or worse,
