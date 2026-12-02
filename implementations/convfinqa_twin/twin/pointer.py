@@ -31,12 +31,11 @@ OPS = ("add", "subtract", "multiply", "divide", "greater")
 
 
 def cell_value(cell: str) -> float | None:
-    """The number printed in a table cell, signed: '( 123 )' and '-123' are negative. None if there is none."""
+    """The number printed in a table cell, unsigned: '( 123 )' and '-123' give 123. None if there is none."""
     m = _CELL_NUM.search(cell)
     if not m:
         return None
-    v = float(m.group(3).replace(",", ""))
-    return -v if (m.group(1) or m.group(2)) else v
+    return float(m.group(3).replace(",", ""))  # the magnitude as printed; the model applies any sign itself
 
 
 def _is_year(token: str) -> bool:
@@ -154,7 +153,7 @@ class Program:
         if op not in OPS:
             raise PointerError(f"unknown operation {op}")
         args = [self._arg(a, refs, limit) for a in m.group(2).split(",") if a.strip()]
-        if len(args) != 2:
+        if len(args) != 2 and not (op == "add" and len(args) > 2):
             raise PointerError(f"{op} needs two arguments")
         return Step(op, args, turn)
 
@@ -172,7 +171,7 @@ class Program:
             if not s.op:
                 s.value = float(vals[0])
             elif s.op == "add":
-                s.value = vals[0] + vals[1]
+                s.value = sum(vals)
             elif s.op == "subtract":
                 s.value = vals[0] - vals[1]
             elif s.op == "multiply":
@@ -222,18 +221,21 @@ class Program:
 POINTER_FORMAT = (
     "- Every number on the pages has an address. A table cell is P<page>.R<row>C<column>, using the R and C numbers "
     "in the grid. A number in the text is P<page>.T<k>, shown in brackets right after it.\n"
-    "- A cell printed in parentheses or with a minus sign is negative.\n"
+    "- An address gives the number as printed, without its sign. A bracketed or minus cell is still its printed "
+    "number; apply a sign only if the question needs it.\n"
     "- Never type a number that is on a page; use its address. Plain numbers are only for constants such as 100 or "
     "1000, or a year.\n"
     "- The conversation so far is one program: each earlier answer is a step #n with its value.\n"
     "- Write this answer as new steps. A step is op(a, b) with op one of add, subtract, multiply, divide, greater, "
-    "and a and b each an address, an earlier step #n, or a constant. A value read straight from a page is a single "
+    "and a and b each an address, an earlier step #n, or a constant. add may take more than two arguments. A value read straight from a page is a single "
     "step that is just its address.\n"
     "- New steps are numbered from the NEXT STEP number given; a later step may use an earlier one. The last step is "
     "the answer.\n"
+    "- If the page states a figure in thousands, millions or billions and the question needs another unit, multiply "
+    "by the constant (1000, 1000000).\n"
     "- If an earlier step was wrong, put its corrected form in \"fix\", e.g. {\"#1\": \"subtract(P1.R2C1, P1.R2C2)\"}. "
     "Otherwise leave \"fix\" empty.\n"
-    "- Return JSON only: {\"operation\": \"<one of: lookup, difference, ratio, percent_change, sum>\", "
+    "- Return only the JSON object, with no words before or after it: {\"operation\": \"<one of: lookup, difference, ratio, percent_change, sum>\", "
     "\"steps\": [\"<step>\", ...], \"fix\": {}, \"abstain\": false}."
 )
 

@@ -275,7 +275,7 @@ def test_pointer_addresses_cells_and_text():
 
     a = address_pages([_pointer_page()])
     assert a.refs["P1.R1C1"].value == 1200 and a.refs["P1.R1C2"].value == 1000
-    assert a.refs["P1.R2C1"].value == -30 and a.refs["P1.R2C2"].value == -20  # parentheses and minus are negative
+    assert a.refs["P1.R2C1"].value == 30 and a.refs["P1.R2C2"].value == 20  # printed magnitude, no sign
     assert a.refs["P1.R1C1"].label == "revenue | 2009"
     assert a.refs["P1.T1"].value == 12.5 and a.refs["P1.T2"].value == 1200
     assert "2009 [C1]" in a.texts[0] and "| R1 | revenue |" in a.texts[0]
@@ -296,6 +296,7 @@ def test_pointer_program_grows_across_turns_and_fixes():
     val, ops = answer_turn('{"steps": ["multiply(#2, 100)"], "fix": {"#0": "P1.R1C2"}}', a, prog, 2)
     assert prog.steps[1].value == 0 and val == 0
     # an unknown address abstains and leaves the program as it was
+    assert answer_turn('{"steps": ["add(P1.R1C1, P1.R1C2, 5)"]}', address_pages([_pointer_page()]), Program(), 0)[0] == 2205
     assert answer_turn('{"steps": ["add(P9.R1C1, 1)"]}', a, prog, 3)[0] == ABSTAIN
     assert len(prog.steps) == 4
     assert answer_turn('{"steps": [], "abstain": true}', a, prog, 3)[0] == ABSTAIN
