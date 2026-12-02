@@ -202,3 +202,12 @@ Cell choice is 71% of the in-prompt errors. Prompt fixes for it (`--verify`, `--
   Turn accuracy 2.0 points below abstain_retry6 (CI [-0.003, +0.047], McNemar p=0.065). Rejected. $0.25.
 - Three appended-prompt attempts (rules, targeted conventions, few-shot) all came out equal or worse. The prompt text is
   not the limiting factor for Haiku on this task.
+
+## Thinking on (tune, Haiku)
+
+- The repo's request adapter sends `thinking: disabled` for Haiku 5.5 (so earlier runs had thinking off). `--thinking` leaves
+  it on, max_tokens 4000, through the same OpenAI-compat client; no native SDK needed.
+- `thinking_on`: output tokens 98.8k vs 39.4k, median latency 1.5 s vs 0.4 s, cost $0.28 vs about $0.25 (input tokens, 2.3M,
+  dominate the bill). Turn accuracy 0.9 points below abstain_retry6 (CI [-0.019, +0.040], McNemar 9 vs 6, p=0.61).
+  No gain; rejected.
+- Prompt caching (native SDK only) could cut the 2.3M input tokens, but a run costs about $0.25, so the saving is small.
