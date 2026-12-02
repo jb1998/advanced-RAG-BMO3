@@ -174,3 +174,55 @@ it is not recommended on this evidence.
 ### Recommendation
 Stop prompt-level tuning. Remaining errors are wrong-cell choice, cascades across turns and inconsistent gold
 conventions. Report held-out 0.678 turn / 0.533 conversation accuracy. Held-out is spent (3 uses).
+
+## Plain-language summary: what worked and what did not
+
+**The task:** answer finance questions that come in a conversation, using tables and text from company reports. The
+system must find the right report page, pick the right numbers, and do the maths. Starting score: about 53% right.
+Final: about 80% on the tuning questions, about 68% on fresh unseen questions.
+
+### What worked
+1. **Searching smarter.** Use earlier questions in the chat to build the search, mix keyword and meaning-based search,
+   and split tables sensibly. The biggest jump, about +16 points.
+2. **Letting Python do the maths.** The model writes the calculation and Python runs it. About +9 points.
+3. **Remembering which pages were used earlier in the conversation.** Cheaper runs and a solid base for later tests.
+4. **Short rules about wording.** For example "change" vs "percent change" vs "ratio". About +2.6 points.
+5. **A second try when the model gives up.** Ask once more with more pages. Helped on fresh questions too (65% to 68%).
+
+### What did not work
+**Giving the model more or different information**
+- More pages in the prompt: right page found more often, but extra pages distracted it, at 50% more cost.
+- Re-ranking, boosting by year, reordering pages, or asking the model to pick the page: no gain. The model already
+  uses the right page when it can see it.
+- Graph-based search: no gain on this data.
+
+**Changing how the data looks to the model**
+- One line per table row, or cleaning table glitches: equal or worse. The original table layout reads best.
+- Showing earlier calculations or table cells from previous turns: no change.
+
+**Changing how the model answers**
+- Pointing at numbers by address instead of copying them: clearly worse, 73% vs 80%, tried twice.
+- Extra rules written from its mistakes (units, signs, percentages): fixed 5 answers, broke 9.
+- A short "be careful with cells" note: fixed 1, broke 6.
+- Worked examples in the prompt: slightly better, not enough to trust.
+- Turning on the model's own thinking: no better, 2.5x the output, slower.
+
+**Double-checking and bigger models**
+- Asking the model to re-check its numbers: no better, 4x the cost.
+- Sending hard cases to Sonnet: tiny gain at 15x the cost.
+- Sonnet for everything: about 1.4 points better, within noise, about 90x the cost.
+- A small local model to decide the operation: disagreed with Haiku half the time; real errors are wrong table numbers.
+- Voting across several answers: could not run, the model rejects the setting needed for varied answers.
+
+### Why answers still go wrong
+- **One mistake spreads.** More than half of wrong answers follow an earlier wrong answer in the same conversation.
+- **Wrong cell, right page.** In most first mistakes the right number was on the page and the model picked a neighbour.
+- **Wrong page.** Fresh questions score lower because the right page is the top search result less often (66% vs 75%),
+  and one company has near-identical tables across years.
+- **Inconsistent answer key.** "Change" sometimes means earlier minus later, sometimes the reverse. Plain label errors
+  are only about 2.5%.
+
+### Bottom line
+The big gains came from better search and from letting Python do the arithmetic. Everything after was equal or worse,
+so we stopped. Stay on Haiku and report the fresh-question score of about 68%. That set has been used three times and
+should not be used for more tuning.
