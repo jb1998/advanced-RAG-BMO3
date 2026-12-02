@@ -24,6 +24,7 @@ from .data import ABSTAIN, Conversation, Page
 from .diagnose import diagnose
 from .escalate import escalation_prompt, numbers_in, should_escalate
 from .metrics import extra_scores
+from .pagechoice import CHOICE_SYSTEM, apply_choice, choice_prompt, year_rerank, years_in
 from .pointer import Program, address_pages, answer_turn, pointer_prompt
 from .retrieval import SearchConfig, Searcher
 from .tracing import Tracer
@@ -44,6 +45,8 @@ class TwinConfig:
     verify: bool = False  # program mode: a second call re-checks each operand against the page
     escalate_llm: object = None  # a stronger model; when set, turns the router flags are re-answered by it
     escalate_pages: int = 6
+    year_rerank: int = 0  # >0: pages whose report year is the latest year named so far move up this many places
+    page_choice: bool = False  # one cheap call picks the best of the top pages; it goes first
     abstain_retry_pages: int = 0  # >0: when the model abstains, ask once more with this many pages (0 = off)
     search: SearchConfig = None  # type: ignore[assignment]
 
@@ -98,6 +101,7 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
     records = []
     memory = PageMemory(cfg.memory, weight=cfg.memory_weight)
     scope_key = conv.company if cfg.scope == "company" else "ALL"
+    seen_years: list[int] = []
     for t, turn in enumerate(conv.turns):
         started = time.perf_counter()
         with tracer.turn(conv.conv_id, t, turn.question, conv.is_null) as span:
@@ -112,6 +116,13 @@ def run_conversation(conv: Conversation, pages: dict[str, Page], searcher: Searc
             with tracer.step("search", as_type="retriever", input={"query": query, "scope": scope_key}) as step:
                 found = searcher.page_ranking(query, scope_key, cfg.search, pages=max(10, cfg.pages_in_prompt))
                 found = memory.blend(found)
+                seen_years += years_in(turn.question)
+                if cfg.year_rerank:
+                    found = year_rerank(found, seen_years, pages, cfg.year_rerank)
+                if cfg.page_choice and found:
+                    shown = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
+                    found = apply_choice(found, llm(CHOICE_SYSTEM, choice_prompt(shown, history, turn.question), name="page_choice"),
+                                         cfg.pages_in_prompt)
                 rank = found.index(conv.page_id) + 1 if conv.page_id in found else 0
                 if step is not None:
                     step.update(output={"pages": found}, metadata={"gold_page": conv.page_id, "gold_page_rank": rank})

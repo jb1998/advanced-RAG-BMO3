@@ -313,3 +313,16 @@ def test_pointer_operands_and_prompt():
     text = pointer_prompt(a, [("what was the change?", "200")], prog, "and in percent?")
     assert "#0 = subtract(1200 {revenue | 2009}, 1000 {revenue | 2008}) -> 200" in text
     assert "NEXT STEP: #1" in text
+
+
+def test_year_rerank_and_page_choice():
+    from types import SimpleNamespace as NS
+    from twin.pagechoice import apply_choice, year_rerank, years_in
+
+    pages = {"a": NS(year="2008"), "b": NS(year="2009"), "c": NS(year="2009")}
+    assert years_in("in 2008 and 2009?") == [2008, 2009]
+    assert year_rerank(["a", "b", "c"], [2009], pages, 2) == ["b", "a", "c"]
+    assert year_rerank(["a", "b", "c"], [], pages, 2) == ["a", "b", "c"]
+    assert apply_choice(["a", "b", "c"], '{"page": 3}', 3) == ["c", "a", "b"]
+    assert apply_choice(["a", "b", "c"], "no idea", 3) == ["a", "b", "c"]
+    assert apply_choice(["a", "b", "c"], '{"page": 9}', 3) == ["a", "b", "c"]
