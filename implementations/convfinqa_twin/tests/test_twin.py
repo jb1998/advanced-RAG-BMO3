@@ -326,3 +326,20 @@ def test_year_rerank_and_page_choice():
     assert apply_choice(["a", "b", "c"], '{"page": 3}', 3) == ["c", "a", "b"]
     assert apply_choice(["a", "b", "c"], "no idea", 3) == ["a", "b", "c"]
     assert apply_choice(["a", "b", "c"], '{"page": 9}', 3) == ["a", "b", "c"]
+
+
+def test_vote_majority_and_tie():
+    from twin.replay import TwinConfig, _vote
+
+    def llm_factory(replies):
+        it = iter(replies)
+        return lambda system, prompt, name="", sample=0: next(it)
+
+    cfg = TwinConfig(votes=3)
+    mk = lambda e: '{"operation": "lookup", "expression": "%s", "operands": [], "abstain": false}' % e
+    # greedy 5, samples 7 and 7 -> 7 wins
+    pred, _, _ = _vote(llm_factory([mk("7"), mk("7")]), "s", "p", cfg, mk("5"), 5.0, [])
+    assert pred == 7.0
+    # all different -> the greedy answer is kept
+    pred, _, _ = _vote(llm_factory([mk("7"), mk("9")]), "s", "p", cfg, mk("5"), 5.0, [])
+    assert pred == 5.0

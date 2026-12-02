@@ -45,6 +45,8 @@ class TwinConfig:
     verify: bool = False  # program mode: a second call re-checks each operand against the page
     escalate_llm: object = None  # a stronger model; when set, turns the router flags are re-answered by it
     escalate_pages: int = 6
+    skill: str = ""  # extra answer-prompt text loaded from a skill file (--skill)
+    votes: int = 1  # >1: extra samples at temperature 0.7; the majority answer wins, a tie keeps the greedy one
     year_rerank: int = 0  # >0: pages whose report year is the latest year named so far move up this many places
     page_choice: bool = False  # one cheap call picks the best of the top pages; it goes first
     abstain_retry_pages: int = 0  # >0: when the model abstains, ask once more with this many pages (0 = off)
@@ -176,7 +178,7 @@ def _pointer_answer(llm, cfg: TwinConfig, pages, found, history, program: Progra
 
 def _answer(llm, cfg: TwinConfig, pages, found, history, used, exprs, prior, question: str):
     """direct / program modes: (reply, pred, operands, escalated, draft_pred), with abstain-retry, verify, escalation."""
-    system = system_prompt(cfg.answer, cfg.page_rule, cfg.wording)
+    system = system_prompt(cfg.answer, cfg.page_rule, cfg.wording, cfg.skill)
     context = [pages[p].prompt_text(cfg.render) for p in found[: cfg.pages_in_prompt]]
     base = answer_prompt(context, history, question, used, exprs, cfg.carry == "cells")
     reply = llm(system, base, name="answer")
@@ -188,6 +190,8 @@ def _answer(llm, cfg: TwinConfig, pages, found, history, used, exprs, prior, que
         pred2, operands2 = parse_reply_value(retry, cfg.answer)
         if pred2 != ABSTAIN:
             reply, pred, operands = retry, pred2, operands2
+    if cfg.votes > 1 and pred != ABSTAIN:
+        pred, reply, operands = _vote(llm, system, base, cfg, reply, pred, operands)
     if cfg.verify and cfg.answer == "program" and pred != ABSTAIN and operands:
         checked = llm(VERIFY_SYSTEM, verify_prompt(base, reply), name="verify")
         pred3, operands3 = parse_reply_value(checked, cfg.answer)
@@ -207,6 +211,18 @@ def _answer(llm, cfg: TwinConfig, pages, found, history, used, exprs, prior, que
             if pred_big != ABSTAIN or pred == ABSTAIN:
                 reply, pred, operands = big, pred_big, operands_big
     return reply, pred, operands, escalated, draft_pred
+
+
+def _vote(llm, system, prompt, cfg: TwinConfig, reply, pred, operands):
+    """Self-consistency: draw cfg.votes-1 extra samples; answers within the scoring tolerance count as the same vote."""
+    cands = [(pred, reply, operands)]
+    for i in range(1, cfg.votes):
+        raw = llm(system, prompt, name="answer_vote", sample=i)
+        p, o = parse_reply_value(raw, cfg.answer)
+        if p != ABSTAIN:
+            cands.append((p, raw, o))
+    best = max(cands, key=lambda c: (sum(is_correct(c[0], d[0], lenient=False) for d in cands), c is cands[0]))
+    return best
 
 
 def run_all(conversations, pages, searcher, llm, cfg: TwinConfig, workers: int = 8,

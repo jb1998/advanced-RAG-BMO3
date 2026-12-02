@@ -45,10 +45,12 @@ class LLM:
         self.input_tokens = 0
         self.output_tokens = 0
 
-    def __call__(self, system: str, user: str, name: str = "llm") -> str:
+    def __call__(self, system: str, user: str, name: str = "llm", sample: int = 0) -> str:
+        """sample > 0: an extra draw at temperature 0.7 (its own cache entry), used for voting."""
+        params = self.params if not sample else {**self.params, "temperature": 0.7}
         messages = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         key = hashlib.sha256(
-            json.dumps([self.model, messages, self.params], sort_keys=True).encode()
+            json.dumps([self.model, messages, params] + ([sample] if sample else []), sort_keys=True).encode()
         ).hexdigest()
         with self._lock:
             row = self._db.execute("SELECT v FROM r WHERE k=?", (key,)).fetchone()
@@ -67,7 +69,7 @@ class LLM:
         extra = {"name": name} if self.traced else {}
         for attempt in range(4):
             try:
-                resp = self.client.chat.completions.create(model=self.model, messages=messages, **self.params, **extra)
+                resp = self.client.chat.completions.create(model=self.model, messages=messages, **params, **extra)
                 text = resp.choices[0].message.content or ""
                 usage = getattr(resp, "usage", None)
                 with self._lock:
@@ -91,7 +93,7 @@ class FakeLLM:
     model = "fake"
     live_calls = cached_calls = input_tokens = output_tokens = 0
 
-    def __call__(self, system: str, user: str, name: str = "llm") -> str:
+    def __call__(self, system: str, user: str, name: str = "llm", sample: int = 0) -> str:
         if "Rewrite" in system:
             return user.rsplit("Latest question:", 1)[-1].strip()
         return '{"expression": "0", "abstain": false}'

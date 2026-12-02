@@ -100,8 +100,8 @@ WORDING_V3 = (
 )
 
 
-def system_prompt(mode: str, page_rule: str = "", wording: str = "") -> str:
-    extra = (PAGE_RULE if page_rule == "first" else "") + (WORDING_V3 if wording == "v3" else "")
+def system_prompt(mode: str, page_rule: str = "", wording: str = "", skill: str = "") -> str:
+    extra = (PAGE_RULE if page_rule == "first" else "") + (WORDING_V3 if wording == "v3" else "") + skill
     return ANSWER_SYSTEM[mode] + (extra if mode == "program" else "")
 
 
