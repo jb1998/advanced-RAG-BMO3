@@ -160,3 +160,9 @@ Numbers are given addresses (`P{page}.R{row}C{col}`, `P{page}.T{k}`), the model 
 ### Page-memory weight sweep ($0, `run_retrieval.py`, dev set, hybrid + history + table_aware + company, k=3)
 Weight 0.0 (memory off in effect): failure@3 0.099, MRR 0.778. Weight 0.5: 0.089 / 0.786. 0.7: 0.089 / 0.786. 0.85: 0.088 / 0.787. 0.95: 0.089 / 0.786.
 Memory helps by about 1 point of failure@3 and the weight does not matter above 0.5. Stronger pooling is not a lever. The earlier "84% pooled" figure used future turns, so it was non-causal. The page-choice gap needs something else (a page-choice step, year-aware ranking), not more memory.
+
+### Year-aware page re-rank ($0, `retrieval_year_sweep.py`, tune split only, causal)
+Pages whose report year equals the largest year named so far in the conversation (mode `max`) move up N places in the top 10 (after page memory).
+Baseline: hit@1 0.746, hit@3 0.946, failure@3 0.054, MRR 0.844. Bonus 3: 0.783 / 0.954 / 0.046 / 0.864. `max+1` (year or year+1) bonus 3: 0.786 / 0.949 / 0.051 / 0.871. Bonus 1 does nothing; 5 and 10 get worse.
+It reorders pages inside the top 3 (hit@1 +3.7 points) and barely changes whether the gold page is in the prompt. Tuned on one 100-conversation sample with two knobs, so the gain may be noise. Only worth a paid run if answer accuracy is sensitive to page order (not yet shown).
+(A first sweep accidentally covered all dev conversations, which include held-out; it was only a look at direction and was not used to pick the setting.)
