@@ -120,3 +120,53 @@ Haiku chooses cells less accurately by address than by copying the printed value
 was planned only if this gained, so it was not run.
 A v2 with the four fixes (unsigned cells, n-ary add, scale rule, JSON-only) scored worse again: 8.8 points below
 the best setup (CI [-14.3, -3.8], McNemar 7 vs 38). The pointer idea is closed.
+
+## Round 2 (2 Dec 2026): why held-out is lower, and what else was tried
+
+Best config is unchanged. Everything below was measured on tune against `abstain_retry6` (0.8006) with Haiku 5.5.
+
+### Free analyses ($0)
+- **Held-out gap (0.801 tune vs 0.678 held-out).** `split_gap*.py` and `split_evidence.py`: the gap is mostly
+  evidence difficulty on held-out, not tuning on tune. Held-out has more turns whose gold page is missing or shares a
+  filing with other years.
+- **Page-memory weight sweep** (`retrieval_year_sweep.py`): flat. A year-aware page re-rank changed page-miss
+  rates by less than a point.
+- **Gold page contains the gold numbers** for all 52 wrong tune turns that had the gold page in the prompt. The model
+  has what it needs and picks the wrong cell: of those, cell choice 71%, operation 9, abstain 5, extra number 1
+  (`split_cell_vs_op.py`).
+- **Label conventions are inconsistent.** "Change" is sometimes earlier minus later and sometimes the reverse; "in
+  percentage" is sometimes x100 and sometimes not. That caps what any prompt rule can fix.
+
+### Paid experiments (all rejected)
+| Run | Change | Cost | Result vs best |
+|---|---|---|---|
+| `pointer_v1`, `pointer_v2` | `--answer pointer` | see above | 0.729 / lower; rejected |
+| `year_rerank`, `page_choice` | page order fixes (`--year-rerank`, `--page-choice`) | small | no effect |
+| `skill_cell_care` | `prompts/cell_care.md` (check row/column before reading a cell) | $0.26 | +1.1 pts, CI [-0.3, +2.9]; 1 fixed, 6 broke |
+| `skill_targeted` | `prompts/targeted_rules.md` (three conventions from the wrong turns) | $0.25 | 5 fixed, 9 broke; ADBE and SLB came back x1000, RSG lost its sign |
+| `skill_fewshot` | `prompts/fewshot.md` (synthetic worked examples) | $0.25 | +2.0 pts, CI [-0.3, +4.7]; McNemar 9 vs 2, p=0.065 |
+| `thinking_on` | `--thinking` (model thinking on, max_tokens 4000) | $0.28 | +0.9 pts, CI [-1.9, +4.0]; 2.5x output tokens, 1.5 s vs 0.4 s median latency |
+
+Direction of the signs: in the table "+" means the best config was better than the variant (A minus B), so every
+variant is equal or worse. Prompt text is not the limiting factor for Haiku on this task.
+
+Caveat: the targeted rules were written from tune errors, so a tune test of them is optimistic. They still failed.
+
+### Voting is blocked
+`--votes N` (self-consistency) crashed with HTTP 400: Anthropic's OpenAI-compatible endpoint rejects `temperature`
+below 1 for Haiku 5.5 ("`temperature` is deprecated for this model"). Diversity would have to come from the prompt
+(for example shuffled page order). Not tried.
+
+### Thinking was always off
+The adapter sends `thinking: {"type": "disabled"}` for Claude models, so earlier runs never used thinking. The new
+`--thinking` flag omits that field. Result above: no accuracy change at 2.5x the output tokens.
+
+### SDK question
+The LLM calls use the OpenAI Python SDK (2.54.0; 3.62.2 is current) against Anthropic's OpenAI-compatible endpoint.
+Anthropic documents that layer as for testing: no prompt caching, hidden thinking. Upgrading the OpenAI SDK would not
+add Claude-Code-style hooks or skills. A native Anthropic client would add caching, worth pennies on a $0.25 run, so
+it is not recommended on this evidence.
+
+### Recommendation
+Stop prompt-level tuning. Remaining errors are wrong-cell choice, cascades across turns and inconsistent gold
+conventions. Report held-out 0.678 turn / 0.533 conversation accuracy. Held-out is spent (3 uses).
