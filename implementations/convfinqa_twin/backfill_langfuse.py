@@ -3,14 +3,13 @@
 Day 2 runs were traced to MLflow only. Every run also saved its full per-turn record and summary to
 outputs/, so this script rebuilds the Langfuse view from those files instead of from the MLflow server:
 
-* a dataset per split ("convfinqa-tune", "convfinqa-heldout"): one item per question, gold answer and gold page
-* per run, a dataset run named by its run_id, so runs compare side by side under Datasets (MLflow's runs table)
-* per turn, a trace in session "<run_id>:<conversation>", with search and answer steps, linked to its dataset item;
-  scores correct, correct_strict, page_found (numeric) and cause (categorical, where the run recorded it)
+* per turn, a trace in session "<run_id>:<conversation>", with search and answer steps; scores correct,
+  correct_strict, page_found (numeric) and cause (categorical, where the run recorded it)
 * per conversation, the session score conversation_correct
-* per run, every numeric summary metric as a score on the dataset run and on a "<tag> / summary" trace
+* per run, every numeric summary metric as a score on a "<tag> / summary" trace (as the live tracer does)
 
-Re-running is safe: a run whose dataset run already exists is skipped.
+Langfuse Cloud removed dataset runs on 2026-11-16 (replaced by Experiments, Python SDK v5), so runs are not linked
+to a dataset here. Re-running is safe: copied run ids are recorded in outputs/langfuse_backfill.json and skipped.
 
     uv run python implementations/convfinqa_twin/backfill_langfuse.py --dry-run          # count only, sends nothing
     uv run python implementations/convfinqa_twin/backfill_langfuse.py                    # every run with n >= 100
@@ -34,12 +33,9 @@ from twin.envfile import load_env  # noqa: E402
 
 
 OUT = Path(__file__).parent / "outputs"
+DONE_FILE = OUT / "langfuse_backfill.json"  # run ids already copied
 SETTING_KEYS = ("model", "query", "memory", "answer", "method", "rerank", "chunks", "scope", "pages", "split",
                 "config_id", "prompt_hash", "git_sha", "run_id")
-
-
-def item_id(split: str, conv_id: str, turn: int) -> str:
-    return f"convfinqa-{split}:{conv_id}#{turn}"
 
 
 def numeric(summary: dict) -> dict[str, float]:
@@ -57,42 +53,20 @@ class DryRun:
         self.counts[kind] += n
 
 
-def backfill_run(lf, dry: DryRun | None, path: Path, done_items: set[str]) -> str:
+def backfill_run(lf, dry: DryRun | None, path: Path, done_runs: set[str]) -> str:
     data = json.loads(path.read_text())
     summary, turns = data["summary"], data["turns"]
     tag, run_id, split = summary.get("tag", path.stem[4:]), summary.get("run_id"), summary.get("split")
     if not run_id or split not in ("tune", "heldout") or (summary.get("n") or 0) < 100:
         return "skipped (test run)"
-    dataset = f"convfinqa-{split}"
     settings = {k: str(summary[k])[:200] for k in SETTING_KEYS if summary.get(k) is not None}
     tag_keys = ("query", "answer", "method", "chunks", "model")
     tags = ["convfinqa-twin", "backfill", tag] + [f"{k}={settings[k]}" for k in tag_keys if k in settings]
 
-    if dry is None:
-        try:
-            lf.get_dataset_run(dataset_name=dataset, run_name=run_id)
-            return "skipped (already in Langfuse)"
-        except Exception as exc:  # noqa: BLE001
-            if getattr(exc, "status_code", 404) != 404:  # only "not found" means go on; anything else stops
-                raise
+    if run_id in done_runs:
+        return "skipped (already copied)"
 
-    # 1. dataset items: one per question, created once and shared by every run on this split
-    for t in turns:
-        key = item_id(split, t["conv_id"], t["turn"])
-        if key in done_items:
-            continue
-        done_items.add(key)
-        if dry is not None:
-            dry.send("dataset_items")
-            continue
-        lf.create_dataset_item(
-            dataset_name=dataset, id=key,
-            input={"conversation": t["conv_id"], "turn": t["turn"], "question": t["question"]},
-            expected_output={"answer": t["gold"], "gold_page": t["gold_page"]},
-            metadata={"unanswerable": bool(t["is_null"])},
-        )
-
-    # 2. one trace per turn, linked to its dataset item
+    # 1. one trace per turn
     from_file = {"backfilled_from": path.name, "original_run_id": run_id}
     by_conv: dict[str, list[dict]] = defaultdict(list)
     for t in turns:
@@ -100,7 +74,6 @@ def backfill_run(lf, dry: DryRun | None, path: Path, done_items: set[str]) -> st
         if dry is not None:
             dry.send("traces")
             dry.send("scores", 3 + bool(t.get("cause")))
-            dry.send("dataset_run_items")
             continue
         from langfuse import propagate_attributes
 
@@ -130,11 +103,8 @@ def backfill_run(lf, dry: DryRun | None, path: Path, done_items: set[str]) -> st
         if t.get("cause"):
             lf.create_score(trace_id=trace_id, name="cause", value=str(t["cause"]), data_type="CATEGORICAL",
                             comment=(t.get("reason") or "")[:500] or None)
-        lf.api.dataset_run_items.create(run_name=run_id, dataset_item_id=item_id(split, t["conv_id"], t["turn"]),
-                                        trace_id=trace_id, run_description=summary.get("note") or tag,
-                                        metadata=settings)
 
-    # 3. conversation_correct per session (answerable conversations only)
+    # 2. conversation_correct per session (answerable conversations only)
     for conv_id, rows in by_conv.items():
         if rows[0]["is_null"]:
             continue
@@ -144,13 +114,11 @@ def backfill_run(lf, dry: DryRun | None, path: Path, done_items: set[str]) -> st
         lf.create_score(session_id=f"{run_id}:{conv_id}", name="conversation_correct",
                         value=float(all(r["correct"] for r in rows)), data_type="NUMERIC")
 
-    # 4. run-level metrics: on the dataset run (side-by-side view) and on a summary trace (as the live tracer does)
+    # 3. run-level metrics on a summary trace, as the live tracer does
     metrics = numeric(summary)
     if dry is not None:
-        dry.send("run_scores", 2 * len(metrics))
+        dry.send("run_scores", len(metrics))
         return f"would send {len(turns)} turns, {len(metrics)} run metrics"
-    lf.flush()
-    run = lf.get_dataset_run(dataset_name=dataset, run_name=run_id)
     from langfuse import propagate_attributes
 
     with lf.start_as_current_observation(name=f"{tag} / summary", as_type="evaluator", output=summary) as span:
@@ -158,9 +126,10 @@ def backfill_run(lf, dry: DryRun | None, path: Path, done_items: set[str]) -> st
                                   metadata={**settings, **from_file}):
             summary_trace = span.trace_id
     for name, value in metrics.items():
-        lf.create_score(dataset_run_id=run.id, name=name, value=value, data_type="NUMERIC")
         lf.create_score(trace_id=summary_trace, name=name, value=value, data_type="NUMERIC")
     lf.flush()
+    done_runs.add(run_id)
+    DONE_FILE.write_text(json.dumps(sorted(done_runs), indent=1))
     return f"sent {len(turns)} turns, {len(metrics)} run metrics"
 
 
@@ -183,16 +152,10 @@ def main() -> None:
         lf = get_client()
         if not lf.auth_check():
             sys.exit("Langfuse keys missing or wrong: set LANGFUSE_PUBLIC_KEY, LANGFUSE_SECRET_KEY, LANGFUSE_HOST")
-        for split in ("tune", "heldout"):
-            try:
-                lf.create_dataset(name=f"convfinqa-{split}",
-                                  description=f"ConvFinQA dev, {split} split: one item per question")
-            except Exception:  # noqa: BLE001 - already exists
-                pass
 
-    done_items: set[str] = set()
+    done_runs: set[str] = set(json.loads(DONE_FILE.read_text())) if DONE_FILE.exists() else set()
     for f in files:
-        print(f"{f.name:<36} {backfill_run(lf, dry, f, done_items)}")
+        print(f"{f.name:<36} {backfill_run(lf, dry, f, done_runs)}", flush=True)
     if dry is not None:
         print("\nwould send:", dict(dry.counts))
 

@@ -14,11 +14,12 @@ Day 2 runs went to MLflow only because the Langfuse keys were not set where they
 | `correct`, `page_found` | trace tags | numeric scores, plus `correct_strict` | same |
 | `cause` of a wrong turn | trace tag | only inside the trace output | **categorical score** (live and backfill) |
 | `conversation_correct` | none | session score | same |
-| Run summary: about 60 metrics (accuracy and CI, hit@k, nDCG, MRR, abstention P/R/F1, selective accuracy, grounding, latency, cost per correct turn, error shares) | run metrics | scores on a `<tag> / summary` trace | also **scores on a dataset run** |
+| Run summary: about 60 metrics (accuracy and CI, hit@k, nDCG, MRR, abstention P/R/F1, selective accuracy, grounding, latency, cost per correct turn, error shares) | run metrics | scores on a `<tag> / summary` trace | same, now also for Day 2 runs |
 | Settings, config_id, prompt_hash, git commit | run params | trace metadata and tags | same |
-| Evaluation set (the questions scored) | `log_input` dataset | none | **Langfuse datasets** `convfinqa-tune`, `convfinqa-heldout` |
-| Side-by-side run comparison | runs table | none | **Datasets → Runs** |
+| Evaluation set and side-by-side runs table | `log_input` dataset, runs table | none | not yet: see the note below |
 | Full run file | artifact | none | stays in `outputs/` (in git via PR #2) |
+
+Langfuse Cloud removed dataset runs on 2026-11-16 and replaced them with Experiments, which need the Python SDK v5 (the workspace has v4.15.6). Until the SDK is upgraded, compare runs by their `<tag> / summary` traces, filtered by the `summary` tag, or with `compare_runs.py`.
 
 ## 2. Steps
 
@@ -31,15 +32,15 @@ All in the workspace, from the repo root. Nothing here calls a model, so it cost
    ```
    uv run python implementations/convfinqa_twin/backfill_langfuse.py --dry-run
    ```
-   Expect 34 runs copied, 11 test runs skipped: 15,686 traces, 1,594 dataset items (376 tune + 1,218 held-out questions).
+   Expect 34 runs copied and 11 test runs skipped: 15,686 traces, 53,462 turn scores, 4,163 session scores.
 5. **Copy three runs first** and check them in the Langfuse UI:
    ```
    uv run python implementations/convfinqa_twin/backfill_langfuse.py --only baseline abstain_retry6 heldout_final_report
    ```
-   - **Datasets → convfinqa-tune → Runs:** baseline and abstain_retry6 side by side, with `turn_accuracy` 0.5271 and 0.8006, matching `results.csv`.
+   - **Traces, filtered by tag `summary`:** `baseline / summary` and `abstain_retry6 / summary`, with `turn_accuracy` 0.5271 and 0.8006, matching `results.csv`.
    - **Sessions:** one per conversation, named `<run_id>:<conversation>`.
    - **Scores:** `correct`, `page_found`, `cause`.
-6. **Copy the rest.** Run the same command without `--only`. Runs already copied are skipped.
+6. **Copy the rest.** Run the same command without `--only`. Runs already copied are listed in `outputs/langfuse_backfill.json` and skipped.
 7. **From now on, one record.** Run in the workspace, where the Langfuse keys are exported. Unset `MLFLOW_TRACKING_URI` to stop writing to MLflow, or keep both; the live tracer now also writes `cause` to Langfuse.
 
 ## 3. Limits of the backfill
@@ -48,7 +49,7 @@ All in the workspace, from the repo root. Nothing here calls a model, so it cost
 - **Backfill time, not run time.** Traces carry the time they were copied. The original time is in `run_id` and in the trace metadata.
 - **`cause` only where it was recorded:** 19 of the 45 files, those run after `twin/diagnose.py` was added.
 - **Sessions are named by `run_id`, not tag,** so runs that reused a tag (`baseline`, `dry`) don't merge. The live tracer still uses the tag: give every run a new tag.
-- **Partial runs.** If a copy stops partway, its dataset run exists and the next attempt skips it. Delete that dataset run in the UI, then run the script again.
+- **Partial runs.** A run is recorded as copied only after it finishes. If a copy stops partway, delete that run's traces in the UI (filter by its tag), then run the script again.
 - **Not covered:** test runs (n < 100) and the retrieval sweep, whose file is not committed.
 
 ## 4. Limits of the data, and what would improve it
