@@ -32,7 +32,7 @@ All in the workspace, from the repo root. Nothing here calls a model, so it cost
    ```
    uv run python implementations/convfinqa_twin/backfill_langfuse.py --dry-run
    ```
-   Expect 34 runs copied and 11 test runs skipped: 15,686 traces, 53,462 turn scores, 4,163 session scores.
+   Expect 35 runs copied and 10 test runs skipped: 15,686 traces, 53,462 turn scores, 4,163 session scores.
 5. **Copy three runs first** and check them in the Langfuse UI:
    ```
    uv run python implementations/convfinqa_twin/backfill_langfuse.py --only baseline abstain_retry6 heldout_final_report
