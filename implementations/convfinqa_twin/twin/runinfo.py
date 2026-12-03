@@ -50,12 +50,16 @@ def sample_id(conversations: list) -> str:
     return _hash(sorted(c.conv_id for c in conversations))
 
 
+# Run outputs are committed to main so the team can pull them; they never make the code "dirty".
+OUTPUTS = ":(top,exclude)implementations/convfinqa_twin/outputs"
+
+
 def git_sha(repo: Path | None = None) -> str:
     cwd = repo or Path(__file__).parent
     try:
         sha = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=cwd, capture_output=True, text=True,
                              check=True).stdout.strip()
-        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=cwd,
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no", "--", ":(top)", OUTPUTS], cwd=cwd,
                                capture_output=True, text=True, check=True).stdout.strip()
         return sha + ("-dirty" if dirty else "")
     except Exception:  # noqa: BLE001
@@ -78,7 +82,8 @@ def uncommitted(repo: Path | None = None) -> list[str]:
     """
     root = Path(__file__).resolve().parents[3]
     try:
-        out = subprocess.run(["git", "status", "--porcelain", "--", "implementations/convfinqa_twin", "aieng-advanced-rag"],
+        out = subprocess.run(["git", "status", "--porcelain", "--", "implementations/convfinqa_twin", "aieng-advanced-rag",
+                              OUTPUTS],
                              cwd=repo or root, capture_output=True,
                              text=True, check=True).stdout
         return [line for line in out.splitlines() if line.strip()]
