@@ -180,6 +180,9 @@ class Tracer:
                 ("page_found", record.in_prompt),
             ):
                 self.client.create_score(trace_id=span.trace_id, name=name, value=float(value), data_type="NUMERIC")
+            if record.cause:  # MLflow gets this as a trace tag; in Langfuse a categorical score can be filtered and charted
+                self.client.create_score(trace_id=span.trace_id, name="cause", value=str(record.cause),
+                                         data_type="CATEGORICAL", comment=(record.reason or "")[:500] or None)
 
     def log_run(self, summary: dict[str, Any], artifact: Any = None, dataset: Any = None,
                 dataset_name: str = "convfinqa-dev", context: str = "evaluation") -> str | None:
