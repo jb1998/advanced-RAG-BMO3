@@ -53,7 +53,7 @@ class DryRun:
         self.counts[kind] += n
 
 
-def backfill_run(lf, dry: DryRun | None, path: Path, done_runs: set[str]) -> str:
+def backfill_run(lf, dry: DryRun | None, path: Path, done_runs: set[str], force: bool = False) -> str:
     data = json.loads(path.read_text())
     summary, turns = data["summary"], data["turns"]
     tag, run_id, split = summary.get("tag", path.stem[4:]), summary.get("run_id"), summary.get("split")
@@ -63,22 +63,27 @@ def backfill_run(lf, dry: DryRun | None, path: Path, done_runs: set[str]) -> str
     tag_keys = ("query", "answer", "method", "chunks", "model")
     tags = ["convfinqa-twin", "backfill", tag] + [f"{k}={settings[k]}" for k in tag_keys if k in settings]
 
-    if run_id in done_runs:
+    if run_id in done_runs and not force:
         return "skipped (already copied)"
 
     # 1. one trace per turn
     from_file = {"backfilled_from": path.name, "original_run_id": run_id}
     by_conv: dict[str, list[dict]] = defaultdict(list)
-    for t in turns:
+    for i, t in enumerate(turns, 1):
         by_conv[t["conv_id"]].append(t)
+        if dry is None and i % 50 == 0:
+            lf.flush()  # the SDK's span queue holds about 2,000 spans; a held-out run makes 3,600
         if dry is not None:
             dry.send("traces")
             dry.send("scores", 3 + bool(t.get("cause")))
             continue
-        from langfuse import propagate_attributes
+        from langfuse import Langfuse, propagate_attributes
 
         name = f"{tag} / turn {t['turn']}"
-        with lf.start_as_current_observation(name=name, as_type="agent", input={"question": t["question"]}) as root:
+        # Same run, conversation and turn always get the same trace id, so a repeated copy updates instead of duplicating.
+        tid = Langfuse.create_trace_id(seed=f"{run_id}:{t['conv_id']}#{t['turn']}")
+        with lf.start_as_current_observation(trace_context={"trace_id": tid}, name=name, as_type="agent",
+                                             input={"question": t["question"]}) as root:
             with propagate_attributes(trace_name=name, session_id=f"{run_id}:{t['conv_id']}",
                                       tags=tags + (["unanswerable"] if t["is_null"] else []),
                                       metadata={**settings, "conversation": t["conv_id"], "turn": str(t["turn"]),
@@ -99,12 +104,16 @@ def backfill_run(lf, dry: DryRun | None, path: Path, done_runs: set[str]) -> str
                 trace_id = root.trace_id
         for score, value in (("correct", t["correct"]), ("correct_strict", t["correct_strict"]),
                              ("page_found", t["in_prompt"])):
-            lf.create_score(trace_id=trace_id, name=score, value=float(bool(value)), data_type="NUMERIC")
+            lf.create_score(trace_id=trace_id, name=score, value=float(bool(value)), data_type="NUMERIC",
+                            score_id=f"{trace_id}-{score}")
         if t.get("cause"):
             lf.create_score(trace_id=trace_id, name="cause", value=str(t["cause"]), data_type="CATEGORICAL",
-                            comment=(t.get("reason") or "")[:500] or None)
+                            comment=(t.get("reason") or "")[:500] or None, score_id=f"{trace_id}-cause")
 
     # 2. conversation_correct per session (answerable conversations only)
+    if dry is None:
+        from langfuse import Langfuse
+
     for conv_id, rows in by_conv.items():
         if rows[0]["is_null"]:
             continue
@@ -112,21 +121,24 @@ def backfill_run(lf, dry: DryRun | None, path: Path, done_runs: set[str]) -> str
             dry.send("session_scores")
             continue
         lf.create_score(session_id=f"{run_id}:{conv_id}", name="conversation_correct",
-                        value=float(all(r["correct"] for r in rows)), data_type="NUMERIC")
+                        value=float(all(r["correct"] for r in rows)), data_type="NUMERIC",
+                        score_id=Langfuse.create_trace_id(seed=f"{run_id}:{conv_id}:conversation_correct"))
 
     # 3. run-level metrics on a summary trace, as the live tracer does
     metrics = numeric(summary)
     if dry is not None:
         dry.send("run_scores", len(metrics))
         return f"would send {len(turns)} turns, {len(metrics)} run metrics"
-    from langfuse import propagate_attributes
+    from langfuse import Langfuse, propagate_attributes
 
-    with lf.start_as_current_observation(name=f"{tag} / summary", as_type="evaluator", output=summary) as span:
+    with lf.start_as_current_observation(trace_context={"trace_id": Langfuse.create_trace_id(seed=f"{run_id}:summary")},
+                                         name=f"{tag} / summary", as_type="evaluator", output=summary) as span:
         with propagate_attributes(trace_name=f"{tag} / summary", tags=tags + ["summary"],
                                   metadata={**settings, **from_file}):
             summary_trace = span.trace_id
     for name, value in metrics.items():
-        lf.create_score(trace_id=summary_trace, name=name, value=value, data_type="NUMERIC")
+        lf.create_score(trace_id=summary_trace, name=name, value=value, data_type="NUMERIC",
+                        score_id=f"{summary_trace}-{name}")
     lf.flush()
     done_runs.add(run_id)
     DONE_FILE.write_text(json.dumps(sorted(done_runs), indent=1))
@@ -138,6 +150,7 @@ def main() -> None:
     ap.add_argument("--outputs", default=str(OUT), help="folder holding run_<tag>.json files")
     ap.add_argument("--only", nargs="*", help="tags to copy (default: every run with n >= 100)")
     ap.add_argument("--dry-run", action="store_true", help="count what would be sent; send nothing")
+    ap.add_argument("--force", action="store_true", help="copy again runs already listed as copied (same ids: updates)")
     args = ap.parse_args()
 
     files = sorted(Path(args.outputs).glob("run_*.json"))
@@ -155,7 +168,7 @@ def main() -> None:
 
     done_runs: set[str] = set(json.loads(DONE_FILE.read_text())) if DONE_FILE.exists() else set()
     for f in files:
-        print(f"{f.name:<36} {backfill_run(lf, dry, f, done_runs)}", flush=True)
+        print(f"{f.name:<36} {backfill_run(lf, dry, f, done_runs, args.force)}", flush=True)
     if dry is not None:
         print("\nwould send:", dict(dry.counts))
 
