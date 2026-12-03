@@ -75,6 +75,10 @@ ANSWER_SYSTEM = {
     "- For a value read straight from a page, the expression is that number.",
     "direct": _RULES + "- Return JSON only: {\"answer\": <the final number>, \"abstain\": false}.",
 }
+# --answer pointer: numbers by page/cell address, the conversation as one program (see pointer.py)
+from .pointer import POINTER_FORMAT  # noqa: E402
+
+ANSWER_SYSTEM["pointer"] = _RULES + POINTER_FORMAT
 
 # --page-rule first: several filings of one company are pasted together, best match first. Without a rule the model
 # tends to read the newest one; the 70-failure analysis found this behind several wrong-page errors.
@@ -87,8 +91,18 @@ PAGE_RULE = (
 )
 
 
-def system_prompt(mode: str, page_rule: str = "") -> str:
-    return ANSWER_SYSTEM[mode] + (PAGE_RULE if page_rule == "first" and mode == "program" else "")
+# --wording v3: the one operation-wording gap found in the 12 right-page/wrong-cell failures. "net change over the 2017
+# value" is a percent change, but the "change -> difference, do not divide" rule made the model subtract.
+WORDING_V3 = (
+    "\n\nWording:\n"
+    "- A change stated \"over\" or \"relative to\" a base value (\"the net change over the 2017 value\") is percent_change: "
+    "(later - earlier) / earlier."
+)
+
+
+def system_prompt(mode: str, page_rule: str = "", wording: str = "", skill: str = "") -> str:
+    extra = (PAGE_RULE if page_rule == "first" else "") + (WORDING_V3 if wording == "v3" else "") + skill
+    return ANSWER_SYSTEM[mode] + (extra if mode == "program" else "")
 
 
 # Second pass (--verify): same rules, plus one block that tells the model to check its own draft against the page.
@@ -113,11 +127,11 @@ def rewrite_prompt(history: list[tuple[str, str]], question: str) -> str:
 
 
 def answer_prompt(pages_text: list[str], history: list[tuple[str, str]], question: str,
-                  operands: list[list[Operand]] | None = None, expressions: list[str] | None = None) -> str:
+                  operands: list[list[Operand]] | None = None, expressions: list[str] | None = None, cells: bool = False) -> str:
     docs = "\n\n---\n\n".join(pages_text) or "(no pages found)"
     operands = operands or [[] for _ in history]
     expressions = expressions or ["" for _ in history]
-    convo = "\n".join(PriorTurn(question=q, answer=a, operands=o, expression=x).render()
+    convo = "\n".join(PriorTurn(question=q, answer=a, operands=o, expression=x, cells=cells).render()
                       for (q, a), o, x in zip(history, operands, expressions)) or "(none)"
     return f"PAGES:\n{docs}\n\nCONVERSATION SO FAR:\n{convo}\n\nQUESTION: {question}"
 

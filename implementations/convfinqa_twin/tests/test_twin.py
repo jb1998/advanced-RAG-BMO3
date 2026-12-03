@@ -228,3 +228,118 @@ def test_diagnose_names_the_cause_in_order():
     assert diagnose(**{**base, "operands": [Operand(item="x", value=77.0)]})[0] == "wrong_page"
     assert diagnose(**{**base, "operands": [Operand(item="x", value=123.0)]})[0] == "operand_not_on_page"
     assert diagnose(**base)[0] == "wrong_cell_or_operation"
+
+
+def test_clean_table_repairs_source_artifacts_and_facts_repeat_headers():
+    from twin.data import Page
+
+    page = Page("X/2018/page_1.pdf", "X", "2018", ("amounts in millions",),
+                (("", "2018", "2017"), ("settlements", "$ 2014", "-3876 ( 3876 )"), ("2015 2013 2019", "48.5", "2013"), ("ending", "$ 196152", "172945")),
+                ())
+    assert page.clean_table() == [["item", "2018", "2017"], ["settlements", "-", "-3876"], ["2015-2019", "48.5", "-"], ["ending", "$ 196152", "172945"]]
+    facts = page.prompt_text("facts")
+    assert "settlements | 2018: - ; 2017: -3876" in facts and "ending | 2018: $ 196152 ; 2017: 172945" in facts
+    assert page.prompt_text("markdown") == page.full_text()
+
+
+def test_wording_v3_rule_is_opt_in_and_program_only():
+    from twin.answer import system_prompt
+
+    assert "over\" or \"relative to" in system_prompt("program", wording="v3")
+    assert system_prompt("program") == system_prompt("program", wording="")
+    assert system_prompt("direct", wording="v3") == system_prompt("direct")
+
+
+def test_carry_cells_renders_row_and_column():
+    from twin.contracts import Operand, PriorTurn
+
+    t = PriorTurn(question="q", answer="5", operands=[Operand(item="net sales", year="2017", value=5.0)],
+                  expression="5", cells=True)
+    out = t.render()
+    assert '[row "net sales", column "2017"] = 5' in out and "(result = 5)" in out
+    assert "cells" not in PriorTurn(question="q", answer="5").render()
+
+
+# --------------------------------------------------------------------------- #
+# --answer pointer
+# --------------------------------------------------------------------------- #
+def _pointer_page():
+    from twin.data import Page
+
+    return Page("X/2009/page_1.pdf", "X", "2009", ("revenue rose 12.5 % to $ 1,200 million in 2009 .",),
+                (("", "2009", "2008"), ("revenue", "$ 1200", "$ 1000"), ("loss", "( 30 )", "-20")), ())
+
+
+def test_pointer_addresses_cells_and_text():
+    from twin.pointer import address_pages, cell_value
+
+    a = address_pages([_pointer_page()])
+    assert a.refs["P1.R1C1"].value == 1200 and a.refs["P1.R1C2"].value == 1000
+    assert a.refs["P1.R2C1"].value == 30 and a.refs["P1.R2C2"].value == 20  # printed magnitude, no sign
+    assert a.refs["P1.R1C1"].label == "revenue | 2009"
+    assert a.refs["P1.T1"].value == 12.5 and a.refs["P1.T2"].value == 1200
+    assert "2009 [C1]" in a.texts[0] and "| R1 | revenue |" in a.texts[0]
+    assert "in 2009 ." in a.texts[0]  # years are not tagged
+    assert cell_value("n/a") is None
+
+
+def test_pointer_program_grows_across_turns_and_fixes():
+    from twin.data import ABSTAIN
+    from twin.pointer import Program, address_pages, answer_turn
+
+    a = address_pages([_pointer_page()])
+    prog = Program()
+    assert answer_turn('{"steps": ["P1.R1C1"]}', a, prog, 0)[0] == 1200
+    assert answer_turn('{"steps": ["subtract(#0, P1.R1C2)", "divide(#1, P1.R1C2)"]}', a, prog, 1)[0] == 0.2
+    assert len(prog.steps) == 3
+    # a fix to #0 re-computes the steps built on it
+    val, ops = answer_turn('{"steps": ["multiply(#2, 100)"], "fix": {"#0": "P1.R1C2"}}', a, prog, 2)
+    assert prog.steps[1].value == 0 and val == 0
+    # an unknown address abstains and leaves the program as it was
+    assert answer_turn('{"steps": ["add(P1.R1C1, P1.R1C2, 5)"]}', address_pages([_pointer_page()]), Program(), 0)[0] == 2205
+    assert answer_turn('{"steps": ["add(P9.R1C1, 1)"]}', a, prog, 3)[0] == ABSTAIN
+    assert len(prog.steps) == 4
+    assert answer_turn('{"steps": [], "abstain": true}', a, prog, 3)[0] == ABSTAIN
+    assert answer_turn('{"steps": ["greater(P1.R1C1, P1.R1C2)"]}', a, prog, 3)[0] == "yes"
+
+
+def test_pointer_operands_and_prompt():
+    from twin.pointer import Program, address_pages, answer_turn, pointer_prompt
+
+    a = address_pages([_pointer_page()])
+    prog = Program()
+    _, ops = answer_turn('{"steps": ["subtract(P1.R1C1, P1.R1C2)"]}', a, prog, 0)
+    assert [(o.item, o.year, o.value) for o in ops] == [("revenue", "2009", 1200), ("revenue", "2008", 1000)]
+    text = pointer_prompt(a, [("what was the change?", "200")], prog, "and in percent?")
+    assert "#0 = subtract(1200 {revenue | 2009}, 1000 {revenue | 2008}) -> 200" in text
+    assert "NEXT STEP: #1" in text
+
+
+def test_year_rerank_and_page_choice():
+    from types import SimpleNamespace as NS
+    from twin.pagechoice import apply_choice, year_rerank, years_in
+
+    pages = {"a": NS(year="2008"), "b": NS(year="2009"), "c": NS(year="2009")}
+    assert years_in("in 2008 and 2009?") == [2008, 2009]
+    assert year_rerank(["a", "b", "c"], [2009], pages, 2) == ["b", "a", "c"]
+    assert year_rerank(["a", "b", "c"], [], pages, 2) == ["a", "b", "c"]
+    assert apply_choice(["a", "b", "c"], '{"page": 3}', 3) == ["c", "a", "b"]
+    assert apply_choice(["a", "b", "c"], "no idea", 3) == ["a", "b", "c"]
+    assert apply_choice(["a", "b", "c"], '{"page": 9}', 3) == ["a", "b", "c"]
+
+
+def test_vote_majority_and_tie():
+    from twin.replay import TwinConfig, _vote
+
+    def llm_factory(replies):
+        it = iter(replies)
+        return lambda system, prompt, name="", sample=0: next(it)
+
+    cfg = TwinConfig(votes=3)
+    mk = lambda e: '{"operation": "lookup", "expression": "%s", "operands": [], "abstain": false}' % e
+    # greedy 5, samples 7 and 7 -> 7 wins
+    pred, _, _ = _vote(llm_factory([mk("7"), mk("7")]), "s", "p", cfg, mk("5"), 5.0, [])
+    assert pred == 7.0
+    # all different -> the greedy answer is kept
+    pred, _, _ = _vote(llm_factory([mk("7"), mk("9")]), "s", "p", cfg, mk("5"), 5.0, [])
+    assert pred == 5.0
